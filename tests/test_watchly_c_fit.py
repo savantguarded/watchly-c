@@ -1,4 +1,4 @@
-from app.watchly_c.relevance import Seed, content_match
+from app.watchly_c.relevance import Seed, by_match, content_match
 
 ACTION, SCIFI, CRIME, THRILLER, DRAMA, MYSTERY, COMEDY = 28, 878, 80, 53, 18, 9648, 35
 KAIJU, ALIEN, MURDER = 1, 2, 3
@@ -36,9 +36,42 @@ def test_one_shared_keyword_without_the_genres_does_not_tie():
     assert not content_match(title([CRIME, DRAMA, THRILLER, MYSTERY], [KAIJU]), PACIFIC_RIM)[1]
 
 
-def test_two_shared_telling_keywords_tie_without_the_genres():
-    seed = Seed(genres=(ACTION, SCIFI), language="en", year=2013, keywords=(KAIJU, ALIEN), telling=(KAIJU, ALIEN))
-    assert content_match(title([DRAMA], [KAIJU, ALIEN]), seed)[1]
+KAIJU_ALIEN = Seed(genres=(ACTION, SCIFI), language="en", year=2013, keywords=(KAIJU, ALIEN), telling=(KAIJU, ALIEN))
+
+
+def test_two_shared_telling_keywords_tie_with_the_lead_genre_alone():
+    assert content_match(title([ACTION, DRAMA, CRIME, THRILLER], [KAIJU, ALIEN]), KAIJU_ALIEN)[1]
+
+
+def test_two_shared_telling_keywords_without_the_genres_do_not_tie():
+    # Kill Bill: Vol. 2 shared "daughter" and "sword fight" with Dead Man's Chest.
+    assert not content_match(title([DRAMA, CRIME, THRILLER], [KAIJU, ALIEN]), KAIJU_ALIEN)[1]
+
+
+def test_three_shared_telling_keywords_tie_with_any_genre_in_common():
+    seed = Seed(genres=(ACTION, SCIFI), language="en", year=2013, keywords=(), telling=(KAIJU, ALIEN, MURDER))
+    assert content_match(title([SCIFI, DRAMA, CRIME, MYSTERY], [KAIJU, ALIEN, MURDER]), seed)[1]
+
+
+def test_one_shared_keyword_needs_the_lead_genre_when_overlap_is_partial():
+    seed = Seed(genres=(ACTION, SCIFI, THRILLER), language="en", year=2013, keywords=(), telling=(KAIJU,))
+    assert content_match(title([ACTION, THRILLER, DRAMA, CRIME], [KAIJU]), seed)[1]
+    assert not content_match(title([SCIFI, THRILLER, DRAMA, CRIME], [KAIJU]), seed)[1]
+
+
+def test_one_shared_keyword_and_a_minor_genre_do_not_tie():
+    # 24 shared "kidnapping" and one of Pirates of the Caribbean's genres.
+    assert not content_match(title([SCIFI, DRAMA], [KAIJU]), PACIFIC_RIM)[1]
+
+
+def test_another_franchise_holds_at_most_two_cards():
+    def film(i, collection):
+        return {**title([ACTION, SCIFI], [KAIJU]), "belongs_to_collection": {"id": collection} if collection else None}
+
+    candidates = [{"id": i, "vote_average": 7.5, "vote_count": 1000} for i in range(1, 6)]
+    details = {1: film(1, 50), 2: film(2, 50), 3: film(3, 50), 4: film(4, None), 5: film(5, 60)}
+    kept = [i["id"] for i in by_match(candidates, details, PACIFIC_RIM, "movie")]
+    assert sorted(kept) == [1, 2, 4, 5]
 
 
 def test_two_shared_genres_alone_no_longer_tie_a_title():

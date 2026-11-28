@@ -31,6 +31,16 @@ def test_a_telling_keyword_ties_a_title():
     assert content_match(title([SCIFI], [KAIJU]), PACIFIC_RIM)[1]
 
 
+def test_one_shared_keyword_without_the_genres_does_not_tie():
+    # Pirates-style leak: a lone telling keyword on an otherwise unrelated crime thriller.
+    assert not content_match(title([CRIME, DRAMA, THRILLER, MYSTERY], [KAIJU]), PACIFIC_RIM)[1]
+
+
+def test_two_shared_telling_keywords_tie_without_the_genres():
+    seed = Seed(genres=(ACTION, SCIFI), language="en", year=2013, keywords=(KAIJU, ALIEN), telling=(KAIJU, ALIEN))
+    assert content_match(title([DRAMA], [KAIJU, ALIEN]), seed)[1]
+
+
 def test_two_shared_genres_alone_no_longer_tie_a_title():
     assert not content_match(title([ACTION, SCIFI, THRILLER]), PACIFIC_RIM)[1]
 

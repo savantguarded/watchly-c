@@ -41,6 +41,8 @@ KEYWORDS_USED = 8
 SHORTLIST = 50
 NEIGHBOURS = 3
 WIDENING_KEYWORDS = 3
+# Genre overlap (Jaccard) a title sharing just one telling keyword needs to count as tied.
+SINGLE_KEYWORD_OVERLAP = 0.34
 
 # Audience and format genres. A seed without one of these doesn't want it in its row:
 # an animated or documentary title isn't a match for a live-action drama.
@@ -127,7 +129,10 @@ def content_match(
     shared_crew, shared_cast = len(crew & seed.crew), len(cast & seed.cast)
     franchise = seed.collection is not None and collection_of(details) == seed.collection
     tied = (
-        telling >= 1
+        # One shared keyword on its own is too thin ("kidnapping" ties Pirates of the Caribbean
+        # to 24 and Point Break): it ties only alongside a real share of the seed's genres.
+        telling >= 2
+        or (telling == 1 and (overlap >= SINGLE_KEYWORD_OVERLAP or not item_genres))
         or shared_crew >= 1
         or shared_cast >= 2
         or franchise

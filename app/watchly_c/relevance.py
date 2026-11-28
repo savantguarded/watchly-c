@@ -1,5 +1,6 @@
 import asyncio
 import math
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -30,7 +31,7 @@ from app.watchly_c.meta_keywords import is_telling_keyword
 BASE_FLOOR = 6.5
 # A row built around a title the user rated this high shouldn't be padded with ordinary ones.
 STRONG_SEED_RATING = 8.0
-STRONG_SEED_FLOOR = 7.0
+STRONG_SEED_FLOOR = 6.8
 MIN_VOTES = 100
 # Rows are asked for this much more than they show: what enrichment drops (already
 # watched under another id, no IMDb id) would otherwise leave them short.
@@ -43,6 +44,9 @@ NEIGHBOURS = 3
 WIDENING_KEYWORDS = 3
 # Genre overlap (Jaccard) a title sharing just one telling keyword needs to count as tied.
 SINGLE_KEYWORD_OVERLAP = 0.34
+# Titles one other franchise may hold in a row. Eight Harry Potter films filled a
+# Pirates of the Caribbean row on the single keyword "witch".
+FRANCHISE_CAP = 2
 
 # Audience and format genres. A seed without one of these doesn't want it in its row:
 # an animated or documentary title isn't a match for a live-action drama.
@@ -116,10 +120,12 @@ def content_match(
 
     A title is tied by a telling keyword, the same director, writer or creator, two of the
     leads, the same franchise, or by TMDB recommending it alongside a shared genre majority
-    and keyword. Sharing a genre and a stock tag ("murder", "based on novel") isn't a tie:
+    and keyword. Fewer than three telling keywords tie only alongside the seed's genres,
+    and sharing a genre and a stock tag ("murder", "based on novel") isn't a tie:
     that is how rows filled with titles that only looked related in TMDB's genre list.
     `genres` replaces the seed's for a title of the other type."""
-    seed_genres = set(seed.genres if genres is None else genres)
+    ordered_genres = tuple(seed.genres if genres is None else genres)
+    seed_genres = set(ordered_genres)
     item_genres = {g["id"] for g in details.get("genres") or ()} or set(details.get("genre_ids") or ())
     overlap = len(item_genres & seed_genres) / len(item_genres | seed_genres) if item_genres | seed_genres else 0.0
     keywords = keyword_ids(details)
@@ -128,11 +134,18 @@ def content_match(
     crew, cast = people(details)
     shared_crew, shared_cast = len(crew & seed.crew), len(cast & seed.cast)
     franchise = seed.collection is not None and collection_of(details) == seed.collection
+    lead = bool(ordered_genres) and ordered_genres[0] in item_genres
+    close = overlap >= SINGLE_KEYWORD_OVERLAP
     tied = (
-        # One shared keyword on its own is too thin ("kidnapping" ties Pirates of the Caribbean
-        # to 24 and Point Break): it ties only alongside a real share of the seed's genres.
-        telling >= 2
-        or (telling == 1 and (overlap >= SINGLE_KEYWORD_OVERLAP or not item_genres))
+        # Telling keywords still include everyday ones ("daughter", "sword fight", "witty"),
+        # so fewer than three tie only within the seed's kind of film. One needs its lead
+        # genre and a real share of the rest, or half its genres ("kidnapping" alone put 24
+        # and Point Break in a Pirates of the Caribbean row); two need either, which keeps
+        # Kill Bill out of it.
+        (telling >= 1 and not item_genres)
+        or (telling >= 3 and overlap > 0)
+        or (telling == 2 and (lead or close))
+        or (telling == 1 and ((lead and close) or overlap >= 0.5))
         or shared_crew >= 1
         or shared_cast >= 2
         or franchise
@@ -170,7 +183,15 @@ def by_match(
         score, tied = content_match(details[item["id"]], seed, tmdb_signal(item), genres)
         if tied or not settings.FIT_GATE:
             scored.append((score * (0.65 + 0.35 * quality(item, mtype)), item))
-    return [item for _, item in sorted(scored, key=lambda pair: pair[0], reverse=True)]
+    kept, per_franchise = [], Counter()
+    for _, item in sorted(scored, key=lambda pair: pair[0], reverse=True):
+        franchise = collection_of(details[item["id"]])
+        if franchise is not None and franchise != seed.collection:
+            per_franchise[franchise] += 1
+            if per_franchise[franchise] > FRANCHISE_CAP:
+                continue
+        kept.append(item)
+    return kept
 
 
 async def details_for(tmdb_service: TMDBService, items: list[dict[str, Any]], mtype: str) -> dict[int, dict[str, Any]]:

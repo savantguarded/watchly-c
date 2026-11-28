@@ -15,6 +15,7 @@ screen open? Stremio requests every enabled row at once, so anything on that pat
 is multiplied by a dozen.
 """
 
+import logging
 import sys
 import uuid
 
@@ -58,6 +59,9 @@ def configure_logging() -> None:
         backtrace=True,
         enqueue=False,
     )
+    # httpx logs every request URL at INFO, and TMDB takes its api_key in the query
+    # string, so Vercel's root logger printed the key on every call.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def register_request_id_middleware(app: FastAPI) -> None:

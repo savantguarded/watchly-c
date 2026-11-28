@@ -1,14 +1,14 @@
 import asyncio
 import random
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
 
 from loguru import logger
 
 from app.core.config import settings
-from app.core.constants import DISCOVER_ONLY_EXTRA
-from app.core.settings import CatalogConfig, UserSettings
+from app.core.constants import DEFAULT_CATALOG_LIMIT, DISCOVER_ONLY_EXTRA
+from app.core.settings import CatalogConfig, UserSettings, resolve_tmdb_api_key
 from app.models.library import LibraryCollection, StremioLibraryItem
 from app.services.recommendation.filtering import (
     RecommendationFiltering,
@@ -21,8 +21,9 @@ from app.services.recommendation.item_based import ItemBasedService
 from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.utils import content_type_to_mtype, resolve_tmdb_id
 from app.services.tmdb.genre import movie_genres, series_genres
-from app.services.tmdb.service import TMDBService
+from app.services.tmdb.service import TMDBService, get_tmdb_service
 from app.watchly_c.relevance import (
+    RankedItemService,
     Seed,
     by_match,
     clears_floor,
@@ -46,6 +47,9 @@ OTHER_TYPE = {"movie": "series", "series": "movie"}
 # Every third card in a row comes from the other type.
 CROSS_EVERY = 3
 CROSS_KEYWORDS = 6
+# A checked seed's row must clear the hidden-row bar by this much: other rows claim some
+# of its titles once it is served.
+CLAIM_MARGIN = 2
 
 _SHARED_GENRES = {gid: [gid] for gid in movie_genres.keys() & series_genres.keys()}
 # TMDB splits genres differently per type; these are the ones with a clear partner.
@@ -70,6 +74,38 @@ def _item_config(user_settings: UserSettings) -> CatalogConfig | None:
     return next((c for c in user_settings.catalogs if c.id == "watchly.item"), None)
 
 
+def seed_row_check(
+    user_settings: UserSettings, library: LibraryCollection
+) -> Callable[[StremioLibraryItem], Awaitable[bool]]:
+    """Whether a seed's row would hold enough titles to be shown, built the way the
+    catalog request builds it. Its TMDB pages are cached, so the real build that
+    follows on the same instance is mostly free."""
+    tmdb_service = get_tmdb_service(language=user_settings.language, api_key=resolve_tmdb_api_key(user_settings))
+    service = (RankedItemService if settings.RELEVANCE_RANKING else ItemBasedService)(tmdb_service, user_settings)
+    watched_imdb = library.all_imdb_ids()
+    watched: dict[str, asyncio.Task] = {}
+
+    async def holds(seed: StremioLibraryItem) -> bool:
+        if settings.WATCHED_TMDB_IDS and seed.type not in watched:
+            watched[seed.type] = asyncio.ensure_future(watched_tmdb_ids(library, seed.type, user_settings))
+        watched_tmdb = await watched[seed.type] if seed.type in watched else set()
+        row = await mixed_recommendations(
+            service,
+            f"{MIXED_ITEM_PREFIX}{seed.type}.{seed.id}",
+            seed.type,
+            watched_tmdb,
+            watched_imdb,
+            library,
+            DEFAULT_CATALOG_LIMIT,
+        )
+        enough = len(row) >= settings.MIN_ROW_TITLES + CLAIM_MARGIN
+        if not enough:
+            logger.info(f"Seed {seed.id} passed over: its row holds {len(row)} titles")
+        return enough
+
+    return holds
+
+
 async def mixed_item_rows(
     library: LibraryCollection,
     item_config: CatalogConfig | None,
@@ -77,6 +113,7 @@ async def mixed_item_rows(
     build_entry: Callable[..., dict[str, Any]],
     last_watched: Callable[[StremioLibraryItem], datetime],
     row_slots: dict[str, dict[str, str]] | None = None,
+    holds: Callable[[StremioLibraryItem], Awaitable[bool]] | None = None,
 ) -> list[dict[str, Any]]:
     """`item_config.rows` "Because you watched/loved" rows in all, from seeds of either
     type. Every row is declared under the same type and a numbered slot, so its id never
@@ -87,7 +124,7 @@ async def mixed_item_rows(
     pool = [i for i in library.loved + library.liked + library.watched if i.type in types]
 
     if settings.WEIGHTED_ITEM_SEEDS:
-        seeds = await choose_seeds(token, pool, item_config.rows, "mixed", last_watched)
+        seeds = await choose_seeds(token, pool, item_config.rows, "mixed", last_watched, holds)
     else:
         loved = sorted((i for i in pool if i.is_loved), key=last_watched, reverse=True)[:3]
         watched = sorted((i for i in pool if not i.is_loved), key=last_watched, reverse=True)[:3]

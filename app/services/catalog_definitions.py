@@ -15,7 +15,7 @@ from app.services.tmdb.service import get_tmdb_service
 from app.services.user_cache import user_cache
 from app.watchly_c.base_rows import mixed_base_catalog
 from app.watchly_c.context_rows import CONTEXT_CONFIG_ID, context_catalogs
-from app.watchly_c.mixed_rows import mixed_item_rows
+from app.watchly_c.mixed_rows import mixed_item_rows, seed_row_check
 from app.watchly_c.row_slots import THEME_SLOTS, fill_slots
 from app.watchly_c.theme_rows import mixed_theme_catalogs
 from app.watchly_c.seeds import choose_seeds
@@ -192,6 +192,7 @@ class DynamicCatalogService:
                     self.build_catalog_entry,
                     self._parse_item_last_watched,
                     row_slots,
+                    seed_row_check(user_settings, library_items) if app_settings.SEED_ROW_CHECK and token else None,
                 )
             )
         else:

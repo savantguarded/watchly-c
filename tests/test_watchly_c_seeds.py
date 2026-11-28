@@ -224,3 +224,51 @@ def test_rerolling_a_day_with_no_picks_changes_nothing(fake_redis, on_day):
     asyncio.run(reroll_seeds(TOKEN))
 
     assert SEED_LOG_KEY.format(token=TOKEN) not in fake_redis.data
+
+
+def choose_checked(short: set[str], failing: frozenset[str] = frozenset(), k=3):
+    checked: list[str] = []
+
+    async def holds(seed):
+        checked.append(seed.id)
+        if seed.id in failing:
+            raise TimeoutError
+        return seed.id not in short
+
+    picked = asyncio.run(choose_seeds(TOKEN, LIBRARY, k, "mixed", last_watched, holds))
+    return [i.id for i in picked], checked
+
+
+def test_a_seed_whose_row_is_short_gives_way_to_a_spare(fake_redis, on_day):
+    on_day("2026-10-21")
+    plain = choose(scope="mixed")
+    fake_redis.data.clear()
+
+    picked, _ = choose_checked(short={plain[1]})
+
+    assert plain[1] not in picked and len(picked) == 3
+    assert picked[:2] == [plain[0], plain[2]]
+
+
+def test_checked_seeds_are_logged_and_not_checked_again(fake_redis, on_day):
+    on_day("2026-10-21")
+    first, checked = choose_checked(short=set())
+    assert len(checked) == 3
+
+    again, checked = choose_checked(short=set(first))
+    assert again == first and checked == []
+
+
+def test_a_failed_check_keeps_the_pick(fake_redis, on_day):
+    on_day("2026-10-21")
+    plain = choose(scope="mixed")
+    fake_redis.data.clear()
+
+    picked, _ = choose_checked(short=set(), failing=frozenset(plain))
+    assert picked == plain
+
+
+def test_short_seeds_still_fill_the_slots_when_every_row_is_short(fake_redis, on_day):
+    on_day("2026-10-21")
+    picked, checked = choose_checked(short={i.id for i in LIBRARY})
+    assert len(picked) == 3 and len(checked) == 6

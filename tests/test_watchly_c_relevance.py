@@ -156,7 +156,7 @@ def test_poor_titles_never_reach_the_row_and_the_seed_itself_is_skipped(monkeypa
 
 
 def test_a_strong_seed_keeps_only_better_titles(monkeypatch):
-    recs = [title(11, avg=6.8), title(12, avg=7.8)]
+    recs = [title(11, avg=6.7), title(12, avg=7.8)]
 
     assert serve(monkeypatch, FakeTMDB(recs), seed_rating=9.0, limit=5) == [12]
 

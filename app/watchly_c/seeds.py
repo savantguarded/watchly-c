@@ -1,6 +1,7 @@
+import asyncio
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta, timezone
 
 from loguru import logger
@@ -20,6 +21,8 @@ LIKED_STAND_IN = 8.0
 # Widened in turn until the pool is big enough to pick from.
 WINDOWS_DAYS: tuple[int | None, ...] = (182, 365, 730, None)
 NO_REPEAT_DAYS = 7
+# Extra seeds drawn when each pick's row is checked, to stand in for those that come up short.
+SPARE_SEEDS = 3
 SEED_LOG_TTL_SECONDS = (NO_REPEAT_DAYS + 2) * 86400
 
 
@@ -119,18 +122,38 @@ async def reroll_seeds(token: str) -> None:
     await redis_service.set(SEED_LOG_KEY.format(token=token), json.dumps(log), SEED_LOG_TTL_SECONDS)
 
 
+async def _holding(
+    candidates: list[StremioLibraryItem], need: int, holds: Callable[[StremioLibraryItem], Awaitable[bool]]
+) -> list[StremioLibraryItem]:
+    """The first `need` candidates, in pick order, whose rows hold, checked a batch at a
+    time; the ones that don't come after, for when too few do. A check that fails can't
+    tell a thin row from an outage, so that pick is kept."""
+    held: list[StremioLibraryItem] = []
+    short: list[StremioLibraryItem] = []
+    queue = list(candidates)
+    while queue and len(held) < need:
+        batch, queue = queue[: need - len(held)], queue[need - len(held) :]
+        for item, ok in zip(batch, await asyncio.gather(*(holds(i) for i in batch), return_exceptions=True)):
+            if isinstance(ok, BaseException):
+                logger.warning(f"Row check for seed {item.id} failed: {type(ok).__name__}")
+            (short if ok is False else held).append(item)
+    return held + short + queue
+
+
 async def choose_seeds(
     token: str | None,
     items: list[StremioLibraryItem],
     k: int,
     scope: str,
     last_watched: Callable[[StremioLibraryItem], datetime],
+    holds: Callable[[StremioLibraryItem], Awaitable[bool]] | None = None,
 ) -> list[StremioLibraryItem]:
     """Today's seeds for one set of rows.
 
     Stable within a day: the first build of the day logs its pick and later
     rebuilds reuse it. The draw is also seeded by token and day, so two workers
-    building at once land on the same pick.
+    building at once land on the same pick. With `holds`, a new pick whose row
+    would be too thin to show gives way to a spare, so its slot isn't left empty.
     """
     day = today()
     by_id = {i.id: i for i in items}
@@ -147,7 +170,11 @@ async def choose_seeds(
     recent = {i for d, scopes in log.items() if cutoff <= d < day.isoformat() for i in scopes.get(scope, [])}
     kept_ids = {i.id for i in kept}
     rest = [i for i in items if i.id not in kept_ids]
-    picked = kept + pick_seeds(rest, k - len(kept), last_watched, recent, rng, now)
+    need = k - len(kept)
+    fresh = pick_seeds(rest, need + (SPARE_SEEDS if holds else 0), last_watched, recent, rng, now)
+    if holds:
+        fresh = await _holding(fresh, need, holds)
+    picked = kept + fresh[:need]
 
     if token and picked:
         log = {d: scopes for d, scopes in log.items() if d >= cutoff}

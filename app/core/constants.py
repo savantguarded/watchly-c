@@ -32,7 +32,8 @@ CATALOG_KEY: str = "watchly:catalog:{token}:{type}:{id}"
 MANIFEST_KEY: str = "watchly:manifest:{version}:{token}"
 # Watchly C: the item-row seeds picked per day, so a day's pick is stable and
 # recent seeds aren't repeated.
-SEED_LOG_KEY: str = "watchly:c:seeds:{token}"
+# v2: picks logged before seed rows were checked are dropped, so the day re-picks.
+SEED_LOG_KEY: str = "watchly:c:seeds:v2:{token}"
 # Watchly C: one daily refresh run per day, however often the cron fires. Held briefly
 # while a run is in flight and for the rest of the day only once it finished cleanly.
 DAILY_REFRESH_RUN_KEY: str = "watchly:c:daily_refresh:run:{day}"

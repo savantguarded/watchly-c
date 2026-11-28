@@ -31,7 +31,7 @@ from app.watchly_c.meta_keywords import is_telling_keyword
 BASE_FLOOR = 6.5
 # A row built around a title the user rated this high shouldn't be padded with ordinary ones.
 STRONG_SEED_RATING = 8.0
-STRONG_SEED_FLOOR = 7.0
+STRONG_SEED_FLOOR = 6.8
 MIN_VOTES = 100
 # Rows are asked for this much more than they show: what enrichment drops (already
 # watched under another id, no IMDb id) would otherwise leave them short.

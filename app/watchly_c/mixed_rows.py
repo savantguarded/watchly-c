@@ -27,6 +27,7 @@ from app.watchly_c.relevance import (
     Seed,
     by_match,
     clears_floor,
+    collection_of,
     details_for,
     has_off_topic,
     language_ok,
@@ -78,14 +79,27 @@ def seed_row_check(
     user_settings: UserSettings, library: LibraryCollection
 ) -> Callable[[StremioLibraryItem], Awaitable[bool]]:
     """Whether a seed's row would hold enough titles to be shown, built the way the
-    catalog request builds it. Its TMDB pages are cached, so the real build that
-    follows on the same instance is mostly free."""
+    catalog request builds it, and its film isn't from a franchise another of the day's
+    seeds already stands for (Dead Man's Chest and At World's End made two near-identical
+    rows). Its TMDB pages are cached, so the real build that follows on the same instance
+    is mostly free."""
     tmdb_service = get_tmdb_service(language=user_settings.language, api_key=resolve_tmdb_api_key(user_settings))
     service = (RankedItemService if settings.RELEVANCE_RANKING else ItemBasedService)(tmdb_service, user_settings)
     watched_imdb = library.all_imdb_ids()
     watched: dict[str, asyncio.Task] = {}
+    franchises: set[int] = set()
 
     async def holds(seed: StremioLibraryItem) -> bool:
+        franchise = None
+        if seed.type == "movie":
+            tmdb_id = await resolve_tmdb_id(seed.id, tmdb_service)
+            franchise = collection_of(await tmdb_service.get_movie_details(tmdb_id)) if tmdb_id else None
+        if franchise in franchises:
+            logger.info(f"Seed {seed.id} passed over: another seed is from its franchise")
+            return False
+        # Claimed before the build awaits, so a seed checked alongside this one sees it.
+        if franchise is not None:
+            franchises.add(franchise)
         if settings.WATCHED_TMDB_IDS and seed.type not in watched:
             watched[seed.type] = asyncio.ensure_future(watched_tmdb_ids(library, seed.type, user_settings))
         watched_tmdb = await watched[seed.type] if seed.type in watched else set()
@@ -101,6 +115,7 @@ def seed_row_check(
         enough = len(row) >= settings.MIN_ROW_TITLES + CLAIM_MARGIN
         if not enough:
             logger.info(f"Seed {seed.id} passed over: its row holds {len(row)} titles")
+            franchises.discard(franchise)
         return enough
 
     return holds

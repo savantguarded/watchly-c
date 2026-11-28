@@ -293,3 +293,44 @@ def test_cross_type_picks_must_share_one_of_the_seeds_leading_genres_and_its_lan
     series = {m["id"] for m in out if m["type"] == "series"}
     assert "tt9002" in series
     assert not series & {"tt9001", "tt9003"}
+
+
+class FranchiseTMDB:
+    # tt1 and tt3 are films of one franchise; tt5 stands alone.
+    collections = {1: 50, 3: 50, 5: None}
+
+    async def find_by_imdb_id(self, imdb_id):
+        return int(imdb_id.removeprefix("tt")), "movie"
+
+    async def get_movie_details(self, tmdb_id):
+        franchise = self.collections[tmdb_id]
+        return {"id": tmdb_id, "belongs_to_collection": {"id": franchise} if franchise else None}
+
+
+def seed_check(monkeypatch, row_lengths):
+    monkeypatch.setattr(mixed_rows, "get_tmdb_service", lambda **_: FranchiseTMDB())
+    monkeypatch.setattr(mixed_rows.settings, "WATCHED_TMDB_IDS", False)
+
+    async def row(service, catalog_id, *args):
+        return [{}] * row_lengths[catalog_id.rsplit(".", 1)[-1]]
+
+    monkeypatch.setattr(mixed_rows, "mixed_recommendations", row)
+    return mixed_rows.seed_row_check(get_default_settings(), LIBRARY)
+
+
+def test_a_second_seed_from_the_same_franchise_is_passed_over(monkeypatch):
+    holds = seed_check(monkeypatch, {"tt1": 20, "tt3": 20, "tt5": 20})
+
+    async def together():
+        return await asyncio.gather(*(holds(lib_item(s, "movie")) for s in ("tt1", "tt3", "tt5")))
+
+    assert asyncio.run(together()) == [True, False, True]
+
+
+def test_a_franchise_whose_seed_came_up_short_is_free_again(monkeypatch):
+    holds = seed_check(monkeypatch, {"tt1": 3, "tt3": 20})
+
+    async def in_turn():
+        return [await holds(lib_item("tt1", "movie")), await holds(lib_item("tt3", "movie"))]
+
+    assert asyncio.run(in_turn()) == [False, True]

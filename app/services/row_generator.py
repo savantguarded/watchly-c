@@ -23,9 +23,19 @@ from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import TMDBService, get_tmdb_service
 from app.watchly_c.seeds import today
 from app.watchly_c.theme_rotation import GENRE_POOL, KEYWORD_POOL, day_slice
-from app.watchly_c.theme_titles import KEYWORD_LINES, title_for
+from app.watchly_c.theme_titles import (
+    KEYWORD_LINES,
+    genre_clusters,
+    keyword_clusters,
+    keyword_family,
+    title_for,
+)
 
 GOLD_END = 3
+# How far down the profile the explore row reaches, past the rotating pool's 2 * KEYWORD_POOL.
+EXPLORE_REACH = 150
+# Extra rows built so a row dropped for its cluster has a stand-in.
+CLUSTER_SPARES = 3
 SILVER_START = 3
 SILVER_END = 10
 
@@ -277,6 +287,18 @@ def describe_axes(
     return f"{', '.join(parts)}. Working title: {title}"
 
 
+def _claims(axes: list[tuple[str, str, Any]], keyword_names: dict[int, str]) -> set[str]:
+    """The keyword families and clusters a row would put on screen."""
+    claims: set[str] = set()
+    for _, kind, value in axes:
+        if kind == AXIS_KEYWORD and value in keyword_names:
+            claims.add(keyword_family(keyword_names[value]))
+            claims |= keyword_clusters(keyword_names[value])
+        elif kind == AXIS_GENRE:
+            claims |= genre_clusters(value)
+    return claims
+
+
 class RowGeneratorService:
     """Generates dynamic, personalized row definitions from a taste profile."""
 
@@ -291,28 +313,55 @@ class RowGeneratorService:
         count: int = 3,
         avoid_genres: set[int] | None = None,
         avoid_keywords: set[int] | None = None,
+        avoid_families: set[str] | None = None,
+        explore: bool = False,
     ) -> list[RowDefinition]:
         """Generate up to `count` personalized catalog rows, none anchored on the genres
         or keywords in `avoid` (what the other type's rows already use).
 
-        Without an LLM config (user supplied no key) the rows come purely from
-        the template fallback — no LLM calls are made at all.
+        `avoid_families` holds the keyword themes and clusters already on screen today
+        (see `keyword_family` and `cluster_marker`): nothing from them becomes a row, and
+        what these rows take is added to it, so the next caller skips them too.
+
+        With `explore`, the last row goes to a keyword from further down the profile, so
+        the quieter interests get a turn beside the ones that dominate it.
         """
         rotate = settings.ROTATE_THEME_ROWS
+        taken = avoid_families if avoid_families is not None else set()
         genres = profile.get_top_genres(limit=max(GENRE_POOL if rotate else 5, count + 2))
+        genres = [(g, score) for g, score in genres if not genre_clusters(g) & taken]
+        explore = explore and rotate and count > 1
         # Most profile keywords have no title line, so the rotating pool starts well down the list.
-        keywords = profile.get_top_keywords(limit=2 * KEYWORD_POOL if rotate else max(10, 3 * count))
+        reach = EXPLORE_REACH if explore else 2 * KEYWORD_POOL if rotate else max(10, 3 * count)
+        ranked = profile.get_top_keywords(limit=reach)
         countries = profile.get_top_countries(limit=2)
         runtimes = sorted(profile.runtime_bucket_scores.items(), key=lambda x: x[1], reverse=True)
 
-        keyword_names = await self._resolve_keyword_names([kid for kid, _ in keywords])
+        keyword_names = await self._resolve_keyword_names([kid for kid, _ in ranked])
         # Keywords without a title line make bad rows, so only the ones with one are used.
         keyword_names = {kid: name for kid, name in keyword_names.items() if name.lower() in KEYWORD_LINES}
-        keywords = [(kid, score) for kid, score in keywords if kid in keyword_names]
+        # One keyword per theme, and none from a theme or cluster another row has today:
+        # "superhero" and "superpower" are the same row under two names.
+        seen_families: set[str] = set()
+        keywords: list[tuple[int, float]] = []
+        deep: list[tuple[int, float]] = []
+        for rank, (kid, score) in enumerate(ranked):
+            if kid not in keyword_names:
+                continue
+            family = keyword_family(keyword_names[kid])
+            if family in taken or family in seen_families or keyword_clusters(keyword_names[kid]) & taken:
+                continue
+            seen_families.add(family)
+            in_main = rank < 2 * KEYWORD_POOL and len(keywords) < KEYWORD_POOL
+            (keywords if in_main else deep).append((kid, score))
+
+        wanted = count - 1 if explore and deep else count
+        # Spares, so a row dropped for joining a cluster already on screen has a replacement.
+        build_count = wanted + CLUSTER_SPARES
         if rotate:
             # Per three rows: a genre for each, a second genre for the blend, a keyword for the core and the rising row.
-            genres = day_slice(genres, count + 1 + count // 3, today())
-            keywords = day_slice(keywords[:KEYWORD_POOL], -(-2 * count // 3), today())
+            genres = day_slice(genres, build_count + 1 + build_count // 3, today())
+            keywords = day_slice(keywords, -(-2 * build_count // 3), today())
 
         # The structured path asks for exactly three rows and knows nothing of the other type's
         # rows, so with row counts and no-repeat rows the model only writes titles.
@@ -327,18 +376,50 @@ class RowGeneratorService:
             except Exception as e:
                 logger.warning(f"LLM row generation failed, using fallback: {e}")
 
-        rows = build_fallback_rows(
-            genres,
-            keywords,
-            countries,
-            runtimes,
-            keyword_names,
-            content_type,
-            count,
-            avoid_genres,
-            avoid_keywords,
-            whole_slice=rotate,
-        )
+        rows: list[tuple[list[tuple[str, str, Any]], str]] = []
+        # A second pass, with the day's clusters taken out of the pool, refills the rows the
+        # first pass lost to them: on a crime-heavy profile most spares are crime too.
+        for _ in range(2):
+            used = [(kind, v) for axes, _ in rows for _, kind, v in axes]
+            for axes, title in build_fallback_rows(
+                genres,
+                keywords,
+                countries,
+                runtimes,
+                keyword_names,
+                content_type,
+                build_count,
+                set(avoid_genres or ()) | {v for kind, v in used if kind == AXIS_GENRE},
+                set(avoid_keywords or ()) | {v for kind, v in used if kind == AXIS_KEYWORD},
+                whole_slice=rotate,
+            ):
+                if len(rows) == wanted:
+                    break
+                claims = _claims(axes, keyword_names)
+                if claims & {c for c in taken if c.startswith("cluster:")} or title in {t for _, t in rows}:
+                    continue
+                taken.update(claims)
+                rows.append((axes, title))
+            if len(rows) == wanted:
+                break
+            genres = [(g, score) for g, score in genres if not genre_clusters(g) & taken]
+            keywords = [
+                (k, score)
+                for k, score in keywords
+                if not _claims([(ROLE_ANCHOR, AXIS_KEYWORD, k)], keyword_names) & taken
+            ]
+
+        if explore:
+            # A different deep keyword leads each day; ones already on screen are passed over.
+            start = today().toordinal() % len(deep) if deep else 0
+            for kid, _ in deep[start:] + deep[:start]:
+                claims = _claims([(ROLE_ANCHOR, AXIS_KEYWORD, kid)], keyword_names)
+                if not claims & taken:
+                    axes = [(ROLE_ANCHOR, AXIS_KEYWORD, kid)]
+                    taken.update(claims)
+                    rows.append((axes, title_for(axes, keyword_names)))
+                    break
+
         prompts = (
             [describe_axes(axes, keyword_names, content_type, title) for axes, title in rows]
             if settings.WIDE_THEME_ROWS

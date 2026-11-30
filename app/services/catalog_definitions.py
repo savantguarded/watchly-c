@@ -14,7 +14,7 @@ from app.services.row_generator import RowGeneratorService
 from app.services.tmdb.service import get_tmdb_service
 from app.services.user_cache import user_cache
 from app.watchly_c.base_rows import mixed_base_catalog
-from app.watchly_c.context_rows import CONTEXT_CONFIG_ID, context_catalogs
+from app.watchly_c.context_rows import CONTEXT_CONFIG_ID, context_catalogs, keyword_families
 from app.watchly_c.mixed_rows import mixed_item_rows, seed_row_check
 from app.watchly_c.row_slots import THEME_SLOTS, fill_slots
 from app.watchly_c.theme_rows import mixed_theme_catalogs
@@ -167,6 +167,23 @@ class DynamicCatalogService:
 
         theme_cfg, item_cfg = self._resolve_catalog_configs(user_settings)
 
+        # Today's seasonal and contextual rows are picked first so the genre and keyword
+        # rows can stay off their themes; they still sit in their usual place in the list.
+        context_rows: list[dict[str, Any]] = []
+        if app_settings.CONTEXT_ROWS:
+            context_config = next((c for c in user_settings.catalogs if c.id == CONTEXT_CONFIG_ID), None)
+            context_rows = await context_catalogs(
+                token,
+                context_config,
+                library_items,
+                self._parse_item_last_watched,
+                user_settings.year_min,
+                row_slots,
+            )
+        context_families = keyword_families(
+            [d for slots in row_slots.values() for slot, d in slots.items() if slot.startswith("ctx.")]
+        )
+
         if theme_cfg and theme_cfg.enabled:
             enabled_movie = getattr(theme_cfg, "enabled_movie", True)
             enabled_series = getattr(theme_cfg, "enabled_series", True)
@@ -180,6 +197,7 @@ class DynamicCatalogService:
                 token,
                 row_slots,
                 theme_cfg.rows if app_settings.WIDE_THEME_ROWS else THEME_SLOTS,
+                context_families,
             )
             catalogs.extend(theme_catalogs)
 
@@ -199,18 +217,7 @@ class DynamicCatalogService:
             for mtype in ["movie", "series"]:
                 await self._add_item_based_rows(catalogs, library_items, mtype, item_cfg, row_slots, token)
 
-        if app_settings.CONTEXT_ROWS:
-            context_config = next((c for c in user_settings.catalogs if c.id == CONTEXT_CONFIG_ID), None)
-            catalogs.extend(
-                await context_catalogs(
-                    token,
-                    context_config,
-                    library_items,
-                    self._parse_item_last_watched,
-                    user_settings.year_min,
-                    row_slots,
-                )
-            )
+        catalogs.extend(context_rows)
 
         if app_settings.MIXED_BASE_ROWS:
             for catalog_id, name in (
@@ -271,14 +278,29 @@ class DynamicCatalogService:
         token: str | None,
         row_slots: dict[str, dict[str, str]],
         row_count: int,
+        avoid_families: set[str] | None = None,
     ) -> list[dict[str, Any]]:
         llm_config = resolve_llm_config(user_settings)
 
         if app_settings.WIDE_THEME_ROWS:
 
-            async def build_rows(content_type: str, count: int, avoid_genres: set[int], avoid_keywords: set[int]):
+            families = set(avoid_families or ())
+
+            async def build_rows(
+                content_type: str, count: int, avoid_genres: set[int], avoid_keywords: set[int], explore: bool
+            ):
+                # `families` is shared, so the second type's rows skip the first type's themes.
                 _, rows = await self._build_theme_rows_for_type(
-                    library_items, content_type, llm_config, token, user_settings, count, avoid_genres, avoid_keywords
+                    library_items,
+                    content_type,
+                    llm_config,
+                    token,
+                    user_settings,
+                    count,
+                    avoid_genres,
+                    avoid_keywords,
+                    families,
+                    explore,
                 )
                 return rows
 
@@ -334,6 +356,8 @@ class DynamicCatalogService:
         row_count: int = THEME_SLOTS,
         avoid_genres: set[int] | None = None,
         avoid_keywords: set[int] | None = None,
+        avoid_families: set[str] | None = None,
+        explore: bool = False,
     ) -> tuple[str, list[Any]]:
         logger.info(f"[Theme Catalogs] Building rows for {media_type}")
 
@@ -363,6 +387,8 @@ class DynamicCatalogService:
             count=row_count,
             avoid_genres=avoid_genres,
             avoid_keywords=avoid_keywords,
+            avoid_families=avoid_families,
+            explore=explore,
         )
         return media_type, rows
 

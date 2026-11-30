@@ -18,6 +18,8 @@ def theme_catalogs(monkeypatch, rows_by_type: dict[str, list[RowDefinition] | Ex
         row_count=3,
         avoid_genres=None,
         avoid_keywords=None,
+        avoid_families=None,
+        explore=False,
     ):
         result = rows_by_type[media_type]
         if isinstance(result, Exception):
@@ -89,6 +91,8 @@ def test_rows_alternate_between_the_types_and_no_theme_repeats_across_them(monke
         row_count=3,
         avoid_genres=None,
         avoid_keywords=None,
+        avoid_families=None,
+        explore=False,
     ):
         seen_avoid[media_type] = (set(avoid_genres or ()), set(avoid_keywords or ()))
         return media_type, rows[media_type]

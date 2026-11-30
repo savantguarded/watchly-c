@@ -23,7 +23,7 @@ from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import TMDBService, get_tmdb_service
 from app.watchly_c.seeds import today
 from app.watchly_c.theme_rotation import GENRE_POOL, KEYWORD_POOL, day_slice
-from app.watchly_c.theme_titles import KEYWORD_LINES, title_for
+from app.watchly_c.theme_titles import KEYWORD_LINES, keyword_family, title_for
 
 GOLD_END = 3
 SILVER_START = 3
@@ -291,9 +291,14 @@ class RowGeneratorService:
         count: int = 3,
         avoid_genres: set[int] | None = None,
         avoid_keywords: set[int] | None = None,
+        avoid_families: set[str] | None = None,
     ) -> list[RowDefinition]:
         """Generate up to `count` personalized catalog rows, none anchored on the genres
         or keywords in `avoid` (what the other type's rows already use).
+
+        `avoid_families` holds keyword themes already on screen today (see
+        `keyword_family`): a profile keyword from one of them never becomes a row, and the
+        families these rows take are added to it, so the next caller skips them too.
 
         Without an LLM config (user supplied no key) the rows come purely from
         the template fallback — no LLM calls are made at all.
@@ -309,6 +314,17 @@ class RowGeneratorService:
         # Keywords without a title line make bad rows, so only the ones with one are used.
         keyword_names = {kid: name for kid, name in keyword_names.items() if name.lower() in KEYWORD_LINES}
         keywords = [(kid, score) for kid, score in keywords if kid in keyword_names]
+        # One keyword per theme, and none from a theme another row already has today:
+        # "superhero" and "superpower" are the same row under two names.
+        taken = avoid_families if avoid_families is not None else set()
+        seen_families: set[str] = set()
+        kept = []
+        for kid, score in keywords:
+            family = keyword_family(keyword_names[kid])
+            if family not in taken and family not in seen_families:
+                seen_families.add(family)
+                kept.append((kid, score))
+        keywords = kept
         if rotate:
             # Per three rows: a genre for each, a second genre for the blend, a keyword for the core and the rising row.
             genres = day_slice(genres, count + 1 + count // 3, today())
@@ -339,6 +355,8 @@ class RowGeneratorService:
             avoid_keywords,
             whole_slice=rotate,
         )
+        for axes, _ in rows:
+            taken.update(keyword_family(keyword_names[v]) for _, kind, v in axes if kind == "k" and v in keyword_names)
         prompts = (
             [describe_axes(axes, keyword_names, content_type, title) for axes, title in rows]
             if settings.WIDE_THEME_ROWS

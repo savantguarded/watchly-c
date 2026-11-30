@@ -29,6 +29,7 @@ from app.watchly_c.mixed_context import TypeState, blend
 from app.watchly_c.relevance import BASE_FLOOR, MIN_VOTES, clears_floor, quality, row_size
 from app.watchly_c.row_slots import fill_slots
 from app.watchly_c.seeds import choose_seeds, today
+from app.watchly_c.theme_titles import keyword_family
 from app.watchly_c.weather import rains_today
 
 CONTEXT_CONFIG_ID = "watchly.ctx"
@@ -1803,6 +1804,21 @@ async def _pick(
         fields["decade"] = arg
     name = random.Random(f"{spec.key}|{day.isoformat()}").choice((spec.name, *spec.alt_names))
     return {"definition": f"{spec.key}:{arg}" if arg else spec.key, "name": name.format(**fields)}
+
+
+def keyword_families(definitions: list[str]) -> set[str]:
+    """The keyword themes (see `keyword_family`) today's contextual rows are built on, so
+    the genre and keyword rows can leave them alone. Rows whose looks are worked out at
+    build time have no fixed keywords and claim none."""
+    families: set[str] = set()
+    for definition in definitions:
+        spec = SPEC_BY_KEY.get(definition.partition(":")[0])
+        if not spec:
+            continue
+        for looks in spec.looks.values():
+            for look in looks:
+                families.update(keyword_family(k) for k in look.keywords)
+    return families
 
 
 class ContextRowService:

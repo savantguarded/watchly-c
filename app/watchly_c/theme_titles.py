@@ -340,3 +340,56 @@ def title_for(axes: list[tuple[str, str, Any]], keyword_names: dict[int, str]) -
     if first in GENRE_SHORT and len(genres) > 1 and genres[1] in GENRE_SHORT and genres[1] != first:
         return _variant(PAIR_LINES, f"{first}-{genres[1]}").format(a=GENRE_SHORT[first], b=GENRE_SHORT[genres[1]])
     return _variant(GENRE_LINES.get(first, FALLBACK_LINES), str(first))
+
+
+# Keywords that make the same row. TMDB tags one superhero film "superhero", the next
+# "superpower", so without this the movie side and the series side (or a contextual row)
+# could each take one and the home screen showed "Super Powered" twice in a day.
+KEYWORD_FAMILIES: tuple[tuple[str, ...], ...] = (
+    ("superhero", "supervillain", "superpower", "based on comic", "mutant"),
+    ("dark comedy", "black comedy"),
+    ("time travel", "time loop", "time machine"),
+    ("dystopia", "post-apocalyptic future", "end of the world", "apocalypse"),
+    ("gangster", "mafia", "organized crime", "gang", "drug dealer", "drug cartel"),
+    ("assassin", "hitman"),
+    ("spy", "secret agent", "espionage", "double agent"),
+    ("detective", "private detective"),
+    ("con artist", "impostor", "fraud", "scam"),
+    ("heist", "bank robbery", "robbery"),
+    ("prison", "prison escape"),
+    ("courtroom", "lawyer", "trial"),
+    ("ghost", "haunted house", "possession", "exorcism", "demon"),
+    ("slasher", "serial killer"),
+    ("alien", "alien invasion", "first contact"),
+    ("space", "space travel", "astronaut", "spaceship"),
+    ("robot", "android", "cyborg", "artificial intelligence (a.i.)"),
+    ("cyberpunk", "virtual reality"),
+    ("magic", "wizard", "dragon", "sword and sorcery", "quest"),
+    ("monster", "giant monster", "creature", "kaiju"),
+    ("disaster", "natural disaster", "earthquake", "volcano", "tsunami", "flood", "asteroid"),
+    ("virus", "pandemic"),
+    ("world war ii", "nazi"),
+    ("martial arts", "kung fu"),
+    ("based on true story", "biography"),
+    ("high school", "teenager"),
+    ("psychological thriller", "paranoia", "unreliable narrator", "gaslighting"),
+    ("film noir", "neo-noir", "femme fatale"),
+    ("buddy comedy", "buddy cop", "best friend", "bromance"),
+    ("musician", "rapper", "hip-hop", "singer", "band"),
+    ("chef", "restaurant", "cooking", "food"),
+    ("hollywood", "film industry", "actor"),
+    ("sports", "boxing", "coach"),
+    ("politics", "political intrigue", "political corruption", "election", "president"),
+    ("journalist", "journalism", "reporter", "newspaper"),
+    ("family secrets", "dysfunctional family", "inheritance"),
+    ("knight", "medieval", "viking"),
+    ("ancient rome", "gladiator"),
+    ("survival", "stranded", "wilderness"),
+)
+_FAMILY_OF = {name: family[0] for family in KEYWORD_FAMILIES for name in family}
+
+
+def keyword_family(name: str) -> str:
+    """The theme a keyword stands for: its family's first name, or the keyword itself."""
+    name = name.lower()
+    return _FAMILY_OF.get(name, name)

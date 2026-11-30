@@ -29,14 +29,14 @@ from app.watchly_c.mixed_context import TypeState, blend
 from app.watchly_c.relevance import BASE_FLOOR, MIN_VOTES, clears_floor, quality, row_size
 from app.watchly_c.row_slots import fill_slots
 from app.watchly_c.seeds import choose_seeds, today
-from app.watchly_c.theme_titles import keyword_family
+from app.watchly_c.theme_titles import cluster_marker, keyword_clusters, keyword_family
 from app.watchly_c.weather import rains_today
 
 CONTEXT_CONFIG_ID = "watchly.ctx"
 CONTEXT_PREFIX = "watchly.ctx."
 LOG_TTL_SECONDS = 45 * 86400
 # Bumped when the rules for choosing a day's rows change, so a day already chosen is chosen again.
-LOG_VERSION = 5
+LOG_VERSION = 6
 # A row that ran within this many days sits out, so a season with one row (Family Feasts
 # through late November) doesn't take the season slot every day of its window.
 REPEAT_AFTER_DAYS = 7
@@ -1669,6 +1669,182 @@ SPECS: tuple[Spec, ...] = (
         },
         alt_names=("Fresh Month, Fresh Picks", "Start the Month Right"),
     ),
+    Spec(
+        "folk_horror",
+        "evergreen",
+        "Folk Horror",
+        {
+            "movie": (Look(keywords=("folk horror", "pagan"), votes=300, rating=6.5),),
+            "series": (Look(keywords=("folk horror", "pagan"), votes=100, rating=7.0),),
+        },
+        alt_names=("Village Rites", "Old Gods, Small Towns"),
+    ),
+    Spec(
+        "found_footage",
+        "evergreen",
+        "Found Footage",
+        {"movie": (Look(keywords=("found footage",), votes=300, rating=6.3),)},
+        types=("movie",),
+        alt_names=("Caught on Camera", "The Tape Kept Rolling"),
+    ),
+    Spec(
+        "cosmic_dread",
+        "evergreen",
+        "Cosmic Dread",
+        {
+            "movie": (Look(keywords=("lovecraftian", "cosmic horror", "body horror"), votes=300, rating=6.5),),
+            "series": (Look(keywords=("lovecraftian", "cosmic horror", "body horror"), votes=100, rating=7.0),),
+        },
+        alt_names=("Things Beyond Understanding", "Horror From Beyond"),
+    ),
+    Spec(
+        "one_location",
+        "evergreen",
+        "One Location",
+        {"movie": (Look(keywords=("single location",), votes=500, rating=6.8),)},
+        types=("movie",),
+        alt_names=("Never Leaving the Room", "Four Walls, One Story"),
+    ),
+    Spec(
+        "real_time",
+        "evergreen",
+        "In Real Time",
+        {
+            "movie": (Look(keywords=("real time", "one night"), votes=500, rating=6.8),),
+            "series": (Look(keywords=("real time",), votes=100, rating=7.2),),
+        },
+        alt_names=("One Crazy Night", "Every Minute Counts"),
+    ),
+    Spec(
+        "debut_films",
+        "evergreen",
+        "Debut Films",
+        {"movie": (Look(keywords=("directorial debut",), votes=500, rating=7.0),)},
+        types=("movie",),
+        alt_names=("First Films, Big Talent", "Where Great Directors Started"),
+    ),
+    Spec(
+        "deep_cuts",
+        "evergreen",
+        "Critics Loved It, Nobody Saw It",
+        {
+            "movie": (Look(votes=150, rating=7.5, pages=5),),
+            "series": (Look(votes=80, rating=8.0, pages=5),),
+        },
+        max_popularity=15.0,
+        alt_names=("Deep Cuts", "Rated Highly, Seen Rarely"),
+    ),
+    Spec(
+        "quiet_sci_fi",
+        "evergreen",
+        "Quiet Sci-Fi",
+        {
+            "movie": (Look(genres="878,18", without_genres="28|27", votes=500, rating=7.0),),
+            "series": (Look(genres="10765,18", without_genres="10759", votes=200, rating=7.4),),
+        },
+        alt_names=("Small Budget, Big Ideas", "Thoughtful Sci-Fi"),
+    ),
+    Spec(
+        "space_opera",
+        "evergreen",
+        "Space Opera",
+        {
+            "movie": (Look(keywords=("space opera",), votes=500, rating=6.8),),
+            "series": (Look(keywords=("space opera",), votes=150, rating=7.3),),
+        },
+        alt_names=("Empires Among the Stars", "Galaxies at War"),
+    ),
+    Spec(
+        "alt_history",
+        "evergreen",
+        "What If History Went Differently",
+        {
+            "movie": (Look(keywords=("alternate history",), votes=300, rating=6.6),),
+            "series": (Look(keywords=("alternate history",), votes=100, rating=7.2),),
+        },
+        alt_names=("Alternate History", "History, Rewritten"),
+    ),
+    Spec(
+        "anthologies",
+        "evergreen",
+        "Anthologies",
+        {"series": (Look(keywords=("anthology",), votes=200, rating=7.4),)},
+        types=("series",),
+        alt_names=("A New Story Every Episode", "Stories in Pieces"),
+    ),
+    Spec(
+        "culture_clash",
+        "evergreen",
+        "Culture Clash",
+        {
+            "movie": (Look(keywords=("culture clash", "fish out of water"), votes=500, rating=6.8),),
+            "series": (Look(keywords=("culture clash", "fish out of water"), votes=150, rating=7.2),),
+        },
+        alt_names=("Strangers in a Strange Place", "Worlds Collide"),
+    ),
+    Spec(
+        "rivals",
+        "evergreen",
+        "Great Rivalries",
+        {
+            "movie": (Look(genres="18", keywords=("rivalry", "comeback"), votes=500, rating=7.0),),
+            "series": (Look(genres="18", keywords=("rivalry", "comeback"), votes=150, rating=7.3),),
+        },
+        alt_names=("Sports Without the Sports", "Head to Head"),
+    ),
+    Spec(
+        "big_landscapes",
+        "evergreen",
+        "Long Walks and Big Landscapes",
+        {
+            "movie": (
+                Look(
+                    keywords=("mountain", "desert", "wilderness", "hiking"),
+                    without_genres="27|99",
+                    votes=400,
+                    rating=6.9,
+                ),
+            ),
+        },
+        types=("movie",),
+        alt_names=("Wide Open Spaces", "Journeys Through Wild Country"),
+    ),
+    Spec(
+        "office_life",
+        "evergreen",
+        "Office Life",
+        {
+            "movie": (Look(genres="35", keywords=("workplace comedy", "office"), votes=400, rating=6.6),),
+            "series": (Look(genres="35", keywords=("workplace comedy", "office", "workplace"), votes=150, rating=7.2),),
+        },
+        alt_names=("Nine to Five", "Work Is a Joke"),
+    ),
+    Spec(
+        "monochrome",
+        "evergreen",
+        "Black and White",
+        {"movie": (Look(keywords=("black and white",), votes=800, rating=7.4),)},
+        types=("movie",),
+        alt_names=("Shot in Monochrome", "Grey Scale Greats"),
+    ),
+    Spec(
+        "second_acts",
+        "evergreen",
+        "Second Acts",
+        {
+            "movie": (Look(keywords=("midlife crisis", "starting over"), votes=400, rating=6.8),),
+            "series": (Look(keywords=("midlife crisis", "starting over"), votes=100, rating=7.2),),
+        },
+        alt_names=("Starting Over", "Never Too Late"),
+    ),
+    Spec(
+        "big_questions",
+        "evergreen",
+        "Big Questions",
+        {"movie": (Look(keywords=("existentialism", "philosophy"), votes=400, rating=7.0),)},
+        types=("movie",),
+        alt_names=("Films That Make You Think", "Existential Cinema"),
+    ),
 )
 SPEC_BY_KEY = {s.key: s for s in SPECS}
 # Rows that belong to one weekday (Monday is 0).
@@ -1704,6 +1880,36 @@ def is_eligible(spec: Spec, today_: Today) -> bool:
     return True
 
 
+# Rows built on genres rather than keywords that still belong to a cluster.
+SPEC_CLUSTERS = {
+    "crime": (
+        "crime",
+        "heists",
+        "true_crime",
+        "spy_games",
+        "courtroom",
+        "whodunits",
+        "noir_nights",
+        "small_town_mysteries",
+        "great_pretenders",
+        "nollywood_thrillers",
+        "thursday",
+        "tuesday",
+    ),
+    "heroes": ("heroes", "quests"),
+}
+_SPEC_CLUSTER = {key: cluster_marker(c) for c, keys in SPEC_CLUSTERS.items() for key in keys}
+
+
+def spec_clusters(spec: Spec) -> set[str]:
+    clusters = {_SPEC_CLUSTER[spec.key]} if spec.key in _SPEC_CLUSTER else set()
+    for looks in spec.looks.values():
+        for look in looks:
+            for k in look.keywords:
+                clusters |= keyword_clusters(k)
+    return clusters
+
+
 def choose_specs(types: list[str], today_: Today, shown: dict[str, str], rng: random.Random, count: int) -> list[Spec]:
     """`count` distinct specs for a mixed set of rows, in slot order. Pinned rows come
     first. The rest cycle through season, moment and evergreen kinds, taking the spec
@@ -1717,17 +1923,21 @@ def choose_specs(types: list[str], today_: Today, shown: dict[str, str], rng: ra
         if set(s.types) & set(types) and is_eligible(s, today_) and (s.pinned or shown.get(s.key, "") < recent)
     ]
     chosen = [s for s in usable if s.pinned][:count]
+    # A cluster gets one row a day, so a second crime row can't follow the first.
+    crowded = set().union(*map(spec_clusters, chosen))
     misses = 0
     kinds = itertools.cycle(SLOT_KINDS)
     while len(chosen) < count and misses < len(SLOT_KINDS):
         kind = next(kinds)
-        free = [s for s in usable if s not in chosen]
+        free = [s for s in usable if s not in chosen and not spec_clusters(s) & crowded]
         available = [s for s in free if s.kind == kind] or [s for s in free if s.kind == "evergreen"]
         if not available:
             misses += 1
             continue
         misses = 0
-        chosen.append(min(available, key=lambda s: (shown.get(s.key, ""), rng.random())))
+        pick = min(available, key=lambda s: (shown.get(s.key, ""), rng.random()))
+        chosen.append(pick)
+        crowded |= spec_clusters(pick)
     return chosen
 
 
@@ -1818,6 +2028,7 @@ def keyword_families(definitions: list[str]) -> set[str]:
         for looks in spec.looks.values():
             for look in looks:
                 families.update(keyword_family(k) for k in look.keywords)
+        families |= spec_clusters(spec)
     return families
 
 

@@ -228,7 +228,7 @@ def _to_other_type(genres: set[int], from_type: str) -> set[int]:
 
 
 async def mixed_theme_catalogs(
-    build_rows: Callable[[str, int, set[int], set[int]], Awaitable[list[RowDefinition]]],
+    build_rows: Callable[[str, int, set[int], set[int], bool], Awaitable[list[RowDefinition]]],
     enabled_movie: bool,
     enabled_series: bool,
     display_at_home: bool,
@@ -246,7 +246,8 @@ async def mixed_theme_catalogs(
     for position, content_type in enumerate(types):
         count = row_count // len(types) + (position < row_count % len(types))
         try:
-            built[content_type] = await build_rows(content_type, count, *avoid[content_type])
+            # One explore row a day is enough, so only the first type reaches for it.
+            built[content_type] = await build_rows(content_type, count, *avoid[content_type], position == 0)
         except Exception as e:
             # The other type's rows still stand; this one's slots come up empty and are hidden.
             logger.warning(f"Theme rows for {content_type} unavailable: {type(e).__name__}")

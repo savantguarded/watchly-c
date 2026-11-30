@@ -286,7 +286,9 @@ class DynamicCatalogService:
 
             families = set(avoid_families or ())
 
-            async def build_rows(content_type: str, count: int, avoid_genres: set[int], avoid_keywords: set[int]):
+            async def build_rows(
+                content_type: str, count: int, avoid_genres: set[int], avoid_keywords: set[int], explore: bool
+            ):
                 # `families` is shared, so the second type's rows skip the first type's themes.
                 _, rows = await self._build_theme_rows_for_type(
                     library_items,
@@ -298,6 +300,7 @@ class DynamicCatalogService:
                     avoid_genres,
                     avoid_keywords,
                     families,
+                    explore,
                 )
                 return rows
 
@@ -354,6 +357,7 @@ class DynamicCatalogService:
         avoid_genres: set[int] | None = None,
         avoid_keywords: set[int] | None = None,
         avoid_families: set[str] | None = None,
+        explore: bool = False,
     ) -> tuple[str, list[Any]]:
         logger.info(f"[Theme Catalogs] Building rows for {media_type}")
 
@@ -384,6 +388,7 @@ class DynamicCatalogService:
             avoid_genres=avoid_genres,
             avoid_keywords=avoid_keywords,
             avoid_families=avoid_families,
+            explore=explore,
         )
         return media_type, rows
 

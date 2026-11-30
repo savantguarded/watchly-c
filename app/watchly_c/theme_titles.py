@@ -268,6 +268,39 @@ KEYWORD_LINES: dict[str, tuple[str, ...]] = {
     "bank robbery": ("Bank Jobs", "Robbing the Bank", "Vault Break-Ins"),
     "hijacking": ("Hijacked", "Mid-Air Terror", "Hostages at 30,000 Feet"),
     "bomb": ("Defuse It", "Ticking Bombs", "Seconds to Spare"),
+    "folk horror": ("Folk Horror", "Village Rites", "Old Gods, Small Towns"),
+    "found footage": ("Found Footage", "Caught on Camera", "The Tape Kept Rolling"),
+    "body horror": ("Body Horror", "Flesh Gone Wrong", "Skin Crawlers"),
+    "lovecraftian": ("Cosmic Dread", "Things Beyond Understanding", "The Old Ones Stir"),
+    "cosmic horror": ("Cosmic Dread", "Things Beyond Understanding", "The Old Ones Stir"),
+    "single location": ("One Location", "Never Leaving the Room", "Four Walls, One Story"),
+    "real time": ("In Real Time", "Every Minute Counts", "Clock Running"),
+    "anthology": ("Anthologies", "Stories in Pieces", "Short Stories on Screen"),
+    "culture clash": ("Culture Clash", "Worlds Collide", "Strangers in a Strange Place"),
+    "space opera": ("Space Opera", "Empires Among the Stars", "Galaxies at War"),
+    "alternate history": ("Alternate History", "What If It Went Differently", "History, Rewritten"),
+    "steampunk": ("Steampunk", "Brass and Steam", "Victorian Futures"),
+    "dark fantasy": ("Dark Fantasy", "Fairy Tales With Teeth", "Grim and Magical"),
+    "existentialism": ("Big Questions", "What It All Means", "Existential Cinema"),
+    "midlife crisis": ("Second Acts", "Midlife, Mid-Crisis", "Starting Over at Forty"),
+    "loneliness": ("Alone Together", "Lonely Hearts", "Quiet Lives"),
+    "grief": ("Living With Loss", "After Someone Goes", "Grief and Getting Through"),
+    "isolation": ("Cut Off", "Alone Out There", "Nobody Else Around"),
+    "mountain": ("Mountain Stories", "High Altitude", "Up the Mountain"),
+    "hacker": ("Hackers", "Ghosts in the Machine", "Code and Chaos"),
+    "inventor": ("Inventors and Tinkerers", "Building the Future", "Bright Ideas"),
+    "rivalry": ("Great Rivalries", "Head to Head", "Bitter Rivals"),
+    "comeback": ("Comeback Stories", "Back From the Brink", "One More Shot"),
+    "workplace comedy": ("Office Life", "Nine to Five Laughs", "Work Is a Joke"),
+    "independent film": ("Indie Spirit", "Small Films, Big Hearts", "Independent Picks"),
+    "black and white": ("Black and White", "Shot in Monochrome", "Grey Scale Greats"),
+    "nuclear war": ("Nuclear Nightmares", "The Bomb", "Minutes to Midnight"),
+    "underwater": ("Under the Sea", "Deep Water", "Beneath the Surface"),
+    "lighthouse": ("Lighthouse Keepers", "On the Rocks", "Lonely Lights"),
+    "train": ("All Aboard", "Stories on the Rails", "Next Stop"),
+    "heist gone wrong": ("Heists Gone Wrong", "The Job Falls Apart", "When the Plan Fails"),
+    "commune": ("Cults and Communes", "Off the Grid Together", "Strange Little Societies"),
+    "philosophy": ("Thinking Cinema", "Ideas on Screen", "Philosophy in Motion"),
 }
 
 GENRE_LINES: dict[int, tuple[str, ...]] = {
@@ -355,7 +388,7 @@ KEYWORD_FAMILIES: tuple[tuple[str, ...], ...] = (
     ("spy", "secret agent", "espionage", "double agent"),
     ("detective", "private detective"),
     ("con artist", "impostor", "fraud", "scam"),
-    ("heist", "bank robbery", "robbery"),
+    ("heist", "bank robbery", "robbery", "heist gone wrong"),
     ("prison", "prison escape"),
     ("courtroom", "lawyer", "trial"),
     ("ghost", "haunted house", "possession", "exorcism", "demon"),
@@ -385,6 +418,9 @@ KEYWORD_FAMILIES: tuple[tuple[str, ...], ...] = (
     ("knight", "medieval", "viking"),
     ("ancient rome", "gladiator"),
     ("survival", "stranded", "wilderness"),
+    ("lovecraftian", "cosmic horror"),
+    ("loneliness", "isolation"),
+    ("cult", "commune"),
 )
 _FAMILY_OF = {name: family[0] for family in KEYWORD_FAMILIES for name in family}
 
@@ -393,3 +429,61 @@ def keyword_family(name: str) -> str:
     """The theme a keyword stands for: its family's first name, or the keyword itself."""
     name = name.lower()
     return _FAMILY_OF.get(name, name)
+
+
+# Wider groups of families that crowd a home screen when they recur. However the day's
+# rows are built, at most one of each is on screen.
+CLUSTER_FAMILIES = {
+    "crime": {
+        keyword_family(k)
+        for k in (
+            "murder",
+            "serial killer",
+            "gangster",
+            "assassin",
+            "spy",
+            "detective",
+            "con artist",
+            "heist",
+            "prison",
+            "courtroom",
+            "film noir",
+            "undercover",
+            "conspiracy",
+            "kidnapping",
+            "hostage",
+            "corrupt cop",
+            "cold case",
+            "missing person",
+            "money laundering",
+            "wrongful conviction",
+            "blackmail",
+            "stalker",
+            "home invasion",
+            "smuggling",
+            "hijacking",
+            "bounty hunter",
+            "vigilante",
+            "whistleblower",
+            "corruption",
+            "true crime",
+        )
+    },
+    "heroes": {keyword_family(k) for k in ("superhero", "magic")},
+}
+# Crime and Mystery, the same ids for films and series.
+CLUSTER_GENRES = {"crime": {80, 9648}}
+
+
+def cluster_marker(cluster: str) -> str:
+    """How a cluster in use sits among the keyword families in use."""
+    return f"cluster:{cluster}"
+
+
+def keyword_clusters(name: str) -> set[str]:
+    family = keyword_family(name)
+    return {cluster_marker(c) for c, families in CLUSTER_FAMILIES.items() if family in families}
+
+
+def genre_clusters(genre_id: int) -> set[str]:
+    return {cluster_marker(c) for c, genres in CLUSTER_GENRES.items() if genre_id in genres}

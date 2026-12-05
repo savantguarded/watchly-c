@@ -69,10 +69,10 @@ def test_recent_high_ratings_are_favoured_over_old_ones():
     old = [item(f"old{n}", 160, rating=9.5, rated_days_ago=170) for n in range(3)]
 
     counts = Counter(pick(recent + old, 1, seed=s)[0].id[:3] for s in range(400))
-    assert counts["new"] > counts["old"] * 2
+    assert counts["new"] > counts["old"]
 
 
-def test_the_window_widens_when_recent_ratings_are_too_few():
+def test_older_ratings_fill_in_when_recent_ones_are_too_few():
     items = [item("recent", 5, rating=9, rated_days_ago=5)] + [
         item(f"older{n}", 300, rating=9, rated_days_ago=300) for n in range(5)
     ]
@@ -95,7 +95,7 @@ def test_without_ratings_recency_rewatches_and_completion_lead():
     weak = item("weak", 170, completion=0.9)
 
     counts = Counter(pick([strong, weak], 1, seed=s)[0].id for s in range(400))
-    assert counts["strong"] > counts["weak"] * 3
+    assert counts["strong"] > counts["weak"] * 2
 
 
 def test_recent_seeds_are_skipped_while_others_remain():
@@ -109,6 +109,12 @@ def test_recent_seeds_return_when_nothing_else_is_left():
     items = [item(f"r{n}", 10, rating=9, rated_days_ago=10) for n in range(3)]
 
     assert len(pick(items, 3, avoid={"r0", "r1"})) == 3
+
+
+def test_unused_unrated_titles_come_before_a_recently_used_rated_one():
+    items = [item("used", 5, rating=9, rated_days_ago=5), item("w0", 3), item("w1", 3)]
+
+    assert {i.id for i in pick(items, 2, avoid={"used"})} == {"w0", "w1"}
 
 
 class FakeRedis:
@@ -181,10 +187,10 @@ def test_scopes_are_logged_separately(fake_redis, on_day):
 def test_old_days_are_dropped_from_the_log(fake_redis, on_day):
     on_day("2026-10-01")
     choose()
-    on_day("2026-10-21")
+    on_day("2026-11-21")
     choose()
 
-    assert list(json.loads(fake_redis.data[SEED_LOG_KEY.format(token=TOKEN)])) == ["2026-10-21"]
+    assert list(json.loads(fake_redis.data[SEED_LOG_KEY.format(token=TOKEN)])) == ["2026-11-21"]
 
 
 def test_a_title_gone_from_the_library_is_replaced(fake_redis, on_day):

@@ -18,9 +18,8 @@ SEED_RATING_FLOOR = 7.0
 # Stremio thumbs carry no number; these stand in so they rank like ratings do.
 LOVED_STAND_IN = 9.5
 LIKED_STAND_IN = 8.0
-# Widened in turn until the pool is big enough to pick from.
-WINDOWS_DAYS: tuple[int | None, ...] = (182, 365, 730, None)
-NO_REPEAT_DAYS = 7
+# A title that seeded a row is rested this long before it can seed again.
+NO_REPEAT_DAYS = 30
 # Extra seeds drawn when each pick's row is checked, to stand in for those that come up short.
 SPARE_SEEDS = 3
 SEED_LOG_TTL_SECONDS = (NO_REPEAT_DAYS + 2) * 86400
@@ -40,11 +39,12 @@ def rating_of(item: StremioLibraryItem) -> float | None:
     return None
 
 
-def _weight(item: StremioLibraryItem, last_active: datetime, now: datetime, window: int | None) -> float:
+def _weight(item: StremioLibraryItem, last_active: datetime, now: datetime) -> float:
     """How strongly a title asks to be a seed: rating (or, unrated, how fully and how
-    often it was watched) scaled by how recently the user was on it."""
+    often it was watched), leaning gently towards what the user was on lately. Gently,
+    so the whole history stays in play and the same few titles don't keep coming up."""
     age_days = max((now - last_active).days, 0)
-    recency = max(1 - age_days / window, 0) if window else 1 / (1 + age_days / 365)
+    recency = 1 / (1 + age_days / 365)
 
     rating = rating_of(item)
     if rating is not None:
@@ -54,7 +54,7 @@ def _weight(item: StremioLibraryItem, last_active: datetime, now: datetime, wind
         completion = min(state.timeWatched / state.duration, 1.0) if state.duration else 1.0
         rewatches = min(max(state.timesWatched - 1, 0), 2)
         strength = (0.5 + 0.5 * completion) * (1 + 0.5 * rewatches)
-    return strength * (0.25 + 0.75 * recency)
+    return strength * (0.5 + 0.5 * recency)
 
 
 def pick_seeds(
@@ -65,34 +65,26 @@ def pick_seeds(
     rng: random.Random,
     now: datetime,
 ) -> list[StremioLibraryItem]:
-    """Weighted pick of k distinct seeds.
+    """Weighted pick of k distinct seeds from the whole history.
 
-    Rated titles come first, from the narrowest recent window that still leaves a
-    real choice; unrated titles only top up a pool that is still short. Seeds used
-    in the last few days are skipped while there are enough others.
+    Rated titles come first and unrated ones top up. Recently used seeds come back
+    only once every other title, rated or not, has been taken.
     """
-    picked: list[StremioLibraryItem] = []
     rated = [i for i in items if (rating_of(i) or 0) >= SEED_RATING_FLOOR]
     unrated = [i for i in items if (rating_of(i) or 0) < SEED_RATING_FLOOR]
 
-    for group in (rated, unrated):
-        need = k - len(picked)
-        if need <= 0:
-            break
-        active = {i.id: max(d for d in (i.rated_at, last_watched(i)) if d is not None) for i in group}
-        for window in WINDOWS_DAYS:
-            pool = [i for i in group if window is None or (now - active[i.id]).days <= window]
-            if len(pool) >= 2 * need:
-                break
-        fresh = [i for i in pool if i.id not in avoid]
-        for candidates in (fresh, [i for i in pool if i.id in avoid]):
+    picked: list[StremioLibraryItem] = []
+    for used in (False, True):
+        for group in (rated, unrated):
             need = k - len(picked)
             if need <= 0:
-                break
+                return picked
+            candidates = [i for i in group if (i.id in avoid) is used]
+            active = {i.id: max(d for d in (i.rated_at, last_watched(i)) if d is not None) for i in candidates}
             # Efraimidis-Spirakis: a weighted sample without replacement in one sort.
             keyed = sorted(
                 candidates,
-                key=lambda i: rng.random() ** (1 / max(_weight(i, active[i.id], now, window), 1e-6)),
+                key=lambda i: rng.random() ** (1 / max(_weight(i, active[i.id], now), 1e-6)),
                 reverse=True,
             )
             picked += keyed[:need]

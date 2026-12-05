@@ -1,10 +1,10 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from app.core.settings import get_default_settings
 from app.models.library import LibraryCollection, StremioLibraryItem, StremioState
 from app.models.profile import TasteProfile
-from app.services.recommendation.rewatch import RewatchService
+from app.services.recommendation.rewatch import RewatchService, todays_slice
 
 DRAMA, HORROR = 18, 27
 
@@ -96,11 +96,10 @@ def test_loved_outranks_a_slightly_better_watched_title():
     assert picks(library, tmdb, profile=profile) == ["tt2", "tt1"]
 
 
-def test_a_wider_pool_lets_the_row_reach_past_the_best_forty():
-    titles = {f"tt{n}": (n, [DRAMA]) for n in range(1, 91)}
-    library = LibraryCollection(watched=[item(imdb, days_ago=400) for imdb in titles])
-    seen: set[str] = set()
-    for _ in range(30):
-        seen.update(picks(library, FakeTMDB(titles)))
+def test_each_day_takes_a_fresh_turn_through_the_history():
+    ids = [f"tt{n}" for n in range(90)]
+    start = date(2026, 12, 1)
+    days = [todays_slice(ids, 15, start + timedelta(days=d)) for d in range(6)]
 
-    assert len(seen) > 40
+    assert sorted(i for day in days for i in day) == sorted(ids)
+    assert todays_slice(ids, 15, start) == days[0]

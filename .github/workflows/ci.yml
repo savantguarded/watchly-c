@@ -1,12 +1,7 @@
 name: Build and Push Docker Image
+# Watchly C: run by hand only, so GitHub sends no failure emails.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'app/core/version.py'
-      - 'pyproject.toml'
 concurrency:
   group: ${{ github.head_ref || github.run_id }}
   cancel-in-progress: true

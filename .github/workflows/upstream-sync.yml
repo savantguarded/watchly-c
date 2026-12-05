@@ -1,12 +1,9 @@
 name: Upstream sync check
-# Watchly C: once a week, see whether upstream Watchly has moved on. If it has,
-# merge it into an `upstream-sync` branch, run the tests there, and report. The run
-# is marked failed while upstream is ahead, which is what makes GitHub email the
-# owner; the report is in the run summary, and in an issue when Issues are enabled.
+# Watchly C: see whether upstream Watchly has moved on. If it has, merge it into an
+# `upstream-sync` branch, run the tests there, and report in the run summary.
 # Nothing reaches main, and so nothing deploys, until that branch is merged.
+# Watchly C: run by hand only, so GitHub sends no failure emails.
 on:
-  schedule:
-    - cron: "23 5 * * 1"
   workflow_dispatch:
 permissions:
   contents: write

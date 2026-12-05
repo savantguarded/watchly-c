@@ -45,7 +45,7 @@ This is **Watchly C**, a personal fork of [Watchly](https://github.com/Timilsina
 | One row for movies and series | Top Picks, From your favourite Creators and Watch it again are each a single row declared under one type, alternating movies and series card by card, instead of a movie row and a series row. With every row single-type, the "Movies and series order" setting has nothing to order and is hidden. | `MIXED_BASE_ROWS` (`True`) |
 | Gemini (or other LLM) key | Used only to write the titles of genre and keyword rows, from each row's filters, falling back to the written title if the model fails. It no longer designs the rows, since it can't honour a row count or keep two rows from sharing a genre. | `WIDE_THEME_ROWS` (`True`) |
 | Setup on Vercel | Vercel freezes a function once it has answered, so the stock setup warm-up (run behind the save response) stalls at "Saving your configuration". On Vercel the configure page's status poll runs it instead. | `INLINE_WARMUP` (on when Vercel sets `VERCEL=1`) |
-| Upstream sync check | `.github/workflows/upstream-sync.yml` checks weekly for new upstream commits, merges them into an `upstream-sync` branch and runs the tests there. Merge that branch into `main` to update. | Actions tab |
+| Upstream sync check | `.github/workflows/upstream-sync.yml`, run by hand, merges new upstream commits into an `upstream-sync` branch and runs the tests there. Merge that branch into `main` to update. | Actions tab |
 
 `DAILY_UTC_OFFSET_HOURS` (default `1`, Lagos) sets the local time used for daily seeds and shuffle windows.
 

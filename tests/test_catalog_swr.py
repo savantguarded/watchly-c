@@ -144,16 +144,16 @@ def test_cold_cache_builds_on_the_request(harness):
     assert harness["builds"] == 1
 
 
-def test_client_cache_window_stays_short(harness):
+def test_client_cache_window_matches_the_shuffle_window(harness):
     """Served ids are stable slots now, so this header is the only thing telling a
-    client a row's content moved. It was 12h back when churning ids busted client
-    caches by accident."""
+    client a row's content moved. An hour matches the shuffle window; it was 12h back
+    when churning ids busted client caches by accident."""
     harness["cached"] = FRESH
     harness["age"] = 60
 
     _, headers = get()
 
-    assert "max-age=60," in headers["Cache-Control"]
+    assert "max-age=3600," in headers["Cache-Control"]
     assert "stale-while-revalidate=3600" in headers["Cache-Control"]
 
 

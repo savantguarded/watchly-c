@@ -44,10 +44,10 @@ class Settings(BaseSettings):
     RECOMMENDATION_SOURCE_ITEMS_LIMIT: int = 10
     LIBRARY_ITEMS_LIMIT: int = 20
 
-    # How long a client may reuse a catalog response. Short on purpose: served ids
-    # are stable slots now, so this header is the only thing telling Stremio a row's
-    # content has moved. stale-while-revalidate keeps the UI instant past it.
-    CATALOG_CACHE_TTL: int = 60
+    # How long a client may reuse a catalog response. Served ids are stable slots, so
+    # this header is the only thing telling Stremio a row's content has moved; an hour
+    # matches the shuffle window, and every refetch costs a function run on Vercel.
+    CATALOG_CACHE_TTL: int = 3600
     CATALOG_STALE_TTL: int = 604800  # 7 days (soft expiration fallback)
 
     # External history providers (OAuth app credentials)

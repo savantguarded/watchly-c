@@ -19,6 +19,8 @@ from app.services.recommendation.utils import resolve_tmdb_id
 from app.services.simkl import simkl_service
 from app.services.tmdb.service import TMDBService
 from app.watchly_c.ratings import without_disliked
+from app.watchly_c.seeds import today
+from app.watchly_c.top_picks import GEM_FLOOR, GEM_MAX_VOTES
 
 
 def _era_to_year_start(era: str) -> int | None:
@@ -233,6 +235,19 @@ class CandidateFetcher:
                 "page": 1,
             }
             self._add_discover_task(tasks, mtype, without_genres, **params)
+
+        if settings.QUALITY_TOP_PICKS and settings.TOP_PICKS_MIX:
+            # One query per genre: a single OR query is filled by whichever genre rates highest.
+            for genre_id, _ in top_genres:
+                self._add_discover_task(
+                    tasks,
+                    mtype,
+                    without_genres,
+                    with_genres=str(genre_id),
+                    with_original_language="en",
+                    page=1 + today().toordinal() % 3,
+                    **{"vote_average.gte": GEM_FLOOR, "vote_count.lte": GEM_MAX_VOTES[mtype]},
+                )
 
         logger.debug(f"Fetching {len(tasks)} discover queries with profile features")
         results = await asyncio.gather(*tasks, return_exceptions=True)

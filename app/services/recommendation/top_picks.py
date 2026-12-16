@@ -73,7 +73,11 @@ class TopPicksService:
 
         # 3. Score all candidates with profile
         scored_candidates = []
-        if settings.QUALITY_TOP_PICKS:
+        if settings.QUALITY_TOP_PICKS and settings.TOP_PICKS_MIX:
+            scored_candidates = await quality_picks.rank_in_full(
+                self.tmdb_service, filtered_candidates, profile, self.scorer, mtype
+            )
+        elif settings.QUALITY_TOP_PICKS:
             scored_candidates = quality_picks.rank(filtered_candidates, profile, self.scorer, mtype)
         else:
             for item in filtered_candidates:

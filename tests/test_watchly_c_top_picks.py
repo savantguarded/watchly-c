@@ -1,8 +1,12 @@
+import asyncio
+
 from app.core.config import settings
 from app.core.settings import get_default_settings
+from app.models.profile import TasteProfile
+from app.services.profile.scorer import ProfileScorer
 from app.services.profile.scoring import ScoringService
 from app.services.recommendation.candidate_sources import CandidateFetcher
-from app.watchly_c.top_picks import FLOOR, rank
+from app.watchly_c.top_picks import FLOOR, arrange, rank, rank_in_full
 
 
 class FitScorer:
@@ -56,3 +60,52 @@ def test_top_picks_discover_sorts_by_rating_when_on_and_popularity_when_off():
             assert tmdb.sorts == [expected]
     finally:
         settings.QUALITY_TOP_PICKS = True
+
+
+def scored(n, votes=20000, language="en", genre=18, start=0, score=1.0):
+    return [
+        (
+            score - k / 1000,
+            {"id": start + k, "vote_average": 7.8, "vote_count": votes, "original_language": language, "genre_ids": [genre]},
+        )
+        for k in range(n)
+    ]
+
+
+DRAMA = TasteProfile(genre_scores={18: 10.0})
+
+
+def test_every_third_pick_is_a_gem():
+    out = arrange(scored(12) + scored(6, votes=900, start=100, score=0.5), DRAMA, "movie")
+    first = [item["id"] >= 100 for _, item in out[:12]]
+    assert first == [False, False, True] * 4
+
+
+def test_foreign_language_is_held_to_one_in_seven_even_when_it_scores_best():
+    out = arrange(scored(30, score=0.5) + scored(30, language="ko", start=100), DRAMA, "movie")
+    languages = [item["original_language"] for _, item in out]
+    for length in range(1, 31):
+        assert languages[:length].count("ko") <= length // 7
+
+
+def test_foreign_language_outside_the_strong_genres_is_left_out():
+    out = arrange(scored(20) + scored(5, language="ja", genre=10749, start=100), DRAMA, "movie")
+    assert {item["original_language"] for _, item in out} == {"en"}
+
+
+class DetailsTMDB:
+    async def get_movie_details(self, tmdb_id):
+        return {
+            "id": tmdb_id,
+            "original_language": "en",
+            "genres": [{"id": 18}],
+            "keywords": {"keywords": [{"id": 555 if tmdb_id == 2 else 999}]},
+            "credits": {},
+        }
+
+
+def test_keywords_decide_between_titles_that_look_alike_in_a_list_result():
+    profile = TasteProfile(genre_scores={18: 10.0}, keyword_scores={555: 10.0})
+    items = [{**title(n, 7.8, votes=20000), "genre_ids": [18]} for n in (1, 2)]
+    out = asyncio.run(rank_in_full(DetailsTMDB(), items, profile, ProfileScorer(), "movie"))
+    assert [item["id"] for _, item in out] == [2, 1]

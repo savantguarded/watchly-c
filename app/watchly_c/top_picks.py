@@ -110,6 +110,9 @@ async def rank_in_full(
         {
             **item,
             "original_language": details[item["id"]].get("original_language") or item.get("original_language"),
+            # List results can carry a rating from before a title's votes settled.
+            "vote_average": details[item["id"]].get("vote_average", item.get("vote_average")),
+            "vote_count": details[item["id"]].get("vote_count", item.get("vote_count")),
             "genre_ids": [g["id"] for g in details[item["id"]].get("genres") or ()] or item.get("genre_ids") or [],
             "keyword_ids": list(keyword_ids(details[item["id"]])),
             "credits": details[item["id"]].get("credits") or {},
@@ -119,3 +122,17 @@ async def rank_in_full(
         if item["id"] in details
     ]
     return arrange(rank(full, profile, scorer, mtype), profile, mtype)
+
+
+def cap_foreign(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`arrange` spaces foreign titles out, but the quality, genre and release filters
+    after it drop English ones too, which packs the foreign ones closer together."""
+    out: list[dict[str, Any]] = []
+    foreign = 0
+    for item in items:
+        if (item.get("original_language") or "en") != "en":
+            if (foreign + 1) * FOREIGN_EVERY > len(out) + 1:
+                continue
+            foreign += 1
+        out.append(item)
+    return out

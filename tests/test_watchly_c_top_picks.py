@@ -6,7 +6,7 @@ from app.models.profile import TasteProfile
 from app.services.profile.scorer import ProfileScorer
 from app.services.profile.scoring import ScoringService
 from app.services.recommendation.candidate_sources import CandidateFetcher
-from app.watchly_c.top_picks import FLOOR, arrange, rank, rank_in_full
+from app.watchly_c.top_picks import FLOOR, arrange, cap_foreign, rank, rank_in_full
 
 
 class FitScorer:
@@ -124,3 +124,20 @@ def test_famous_titles_get_at_most_one_place_in_four():
     famous = [item["vote_count"] > 15000 for _, item in out[:16]]
     for length in range(1, 17):
         assert sum(famous[:length]) * 4 <= length + 3
+
+
+def test_the_final_row_holds_foreign_language_to_one_in_seven():
+    row = [{"id": n, "original_language": "en" if n % 3 else "tr"} for n in range(30)]
+    languages = [m["original_language"] for m in cap_foreign(row)]
+    for length in range(1, len(languages) + 1):
+        assert languages[:length].count("tr") * 7 <= length
+
+
+class SettledTMDB(DetailsTMDB):
+    async def get_movie_details(self, tmdb_id):
+        return {**await super().get_movie_details(tmdb_id), "vote_average": 5.7, "vote_count": 400}
+
+
+def test_a_title_is_judged_on_its_full_rating_not_the_list_one():
+    items = [{**title(1, 8.1, votes=400), "genre_ids": [18]}]
+    assert asyncio.run(rank_in_full(SettledTMDB(), items, DRAMA, ProfileScorer(), "movie")) == []

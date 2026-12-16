@@ -12,7 +12,7 @@ from app.services.recommendation.filtering import RecommendationFiltering, filte
 from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.utils import content_type_to_mtype
 from app.services.tmdb.service import TMDBService
-from app.watchly_c.top_picks import rank_in_full
+from app.watchly_c.top_picks import cap_foreign, rank_in_full
 
 SMALL_LIBRARY_THRESHOLD = 5
 DIRECTOR_LIMIT = 3
@@ -174,6 +174,8 @@ class CreatorsService:
 
         # Final filter (remove watched by IMDB ID)
         final = filter_watched_by_imdb(enriched, watched_imdb)
+        if settings.TOP_PICKS_MIX:
+            final = cap_foreign(final)
 
         return final
 

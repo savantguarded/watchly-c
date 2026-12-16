@@ -110,6 +110,8 @@ class TopPicksService:
 
         # 6. Final filter
         filtered = filter_watched_by_imdb(enriched, watched_imdb)
+        if settings.QUALITY_TOP_PICKS and settings.TOP_PICKS_MIX:
+            filtered = quality_picks.cap_foreign(filtered)
 
         elapsed_time = time.time() - start_time
         logger.info(

@@ -75,10 +75,10 @@ def scored(n, votes=20000, language="en", genre=18, start=0, score=1.0):
 DRAMA = TasteProfile(genre_scores={18: 10.0})
 
 
-def test_every_third_pick_is_a_gem():
-    out = arrange(scored(12) + scored(6, votes=900, start=100, score=0.5), DRAMA, "movie")
+def test_every_other_pick_is_a_gem():
+    out = arrange(scored(12) + scored(8, votes=900, start=100, score=0.5), DRAMA, "movie")
     first = [item["id"] >= 100 for _, item in out[:12]]
-    assert first == [False, False, True] * 4
+    assert first == [False, True] * 6
 
 
 def test_foreign_language_is_held_to_one_in_seven_even_when_it_scores_best():

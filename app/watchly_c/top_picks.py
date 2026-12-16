@@ -27,10 +27,10 @@ def rank(items: list[dict[str, Any]], profile: Any, scorer: ProfileScorer, mtype
 # Candidates looked up in full per type. The compact shape carries no keywords or
 # credits, so until then a title can only be ranked on genre, era and rating.
 SHORTLIST = 80
-GEM_SHORTLIST = 40
+GEM_SHORTLIST = 60
 GEM_MAX_VOTES = {"movie": 3000, "tv": 800}
-GEM_FLOOR = 7.0
-GEM_EVERY = 3
+GEM_FLOOR = 7.2
+GEM_EVERY = 2
 FOREIGN_EVERY = 7
 
 
@@ -41,7 +41,7 @@ def is_gem(item: dict[str, Any], mtype: str) -> bool:
 def arrange(
     scored: list[tuple[float, dict]], profile: TasteProfile, mtype: str
 ) -> list[tuple[float, dict]]:
-    """Best first, except that every third place goes to the best gem left and a
+    """Best first, except that every other place goes to the best gem left and a
     foreign-language title waits until the row has room for one."""
     strong_genres = {genre for genre, _ in profile.get_top_genres(limit=5)}
     english, foreign = [], []

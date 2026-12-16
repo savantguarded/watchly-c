@@ -2,6 +2,7 @@ import math
 from datetime import datetime, timezone
 from typing import Literal
 
+from app.core.config import settings
 from app.models.profile import ScoredItem
 from app.services.profile.constants import (
     EVIDENCE_WEIGHT_ADDED,
@@ -127,7 +128,10 @@ class EvidenceCalculator:
         # For more granularity, we'll check the state for our sentinel.
         state = item.item.state
 
-        if item.item.is_loved:
+        if settings.RATED_TASTE and item.item.rating is not None:
+            rating = item.item.rating
+            has_explicit_rating = True
+        elif item.item.is_loved:
             # Could be Stremio loved (legacy) or external rating ≥ 9
             # Use rating-proportional weight for loved items
             rating = 9.0

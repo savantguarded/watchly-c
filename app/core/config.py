@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     CONTEXT_ROWS: bool = True
     CROSS_ROW_DEDUPE: bool = True
     QUALITY_TOP_PICKS: bool = True
+    RATED_TASTE: bool = True
     DIGITAL_RELEASE_ONLY: bool = True
     ROTATE_THEME_ROWS: bool = True
     RETIRE_ALL_BASED: bool = True

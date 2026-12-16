@@ -1,7 +1,9 @@
 import httpx
 from loguru import logger
 
+from app.core.config import settings
 from app.models.history import WatchHistory, WatchHistoryItem
+from app.models.library import LibraryCollection
 from app.services.mdblist import mdblist_service
 
 
@@ -36,3 +38,11 @@ async def add_mdblist_ratings(history: WatchHistory, api_key: str) -> WatchHisto
 
     logger.info(f"Nuvio history: {len(history.items)} titles, {len(ratings)} more rated on MDBList only")
     return WatchHistory(items=items, source="nuvio")
+
+
+def without_disliked(library: LibraryCollection) -> LibraryCollection:
+    """A rating below 7 lands in `watched`, so that is the only bucket to clear."""
+    if not settings.RATED_TASTE:
+        return library
+    kept = [i for i in library.watched if i.rating is None or i.rating >= 5]
+    return library.model_copy(update={"watched": kept})

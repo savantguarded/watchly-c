@@ -4,6 +4,7 @@ from typing import Any
 
 from loguru import logger
 
+from app.core.config import settings
 from app.core.constants import (
     CATALOG_KEY,
     LIBRARY_ITEMS_KEY,
@@ -318,12 +319,18 @@ class UserCacheService:
         change at all. Written last-wins in strength order so an item that
         somehow appears in two buckets resolves to the strongest.
         """
-        return {
+        buckets = {
             **{i.id: "a" for i in typed.added},
             **{i.id: "w" for i in typed.watched},
             **{i.id: "k" for i in typed.liked},
             **{i.id: "l" for i in typed.loved},
         }
+        if settings.RATED_TASTE:
+            # A 6 re-rated 2 stays in the same bucket but flips the sign of its weight.
+            for item in typed.all_items():
+                if item.rating is not None:
+                    buckets[item.id] += f"{item.rating:g}"
+        return buckets
 
     async def get_library_buckets(self, token: str, content_type: str) -> dict[str, str] | None:
         """The bucket map the cached profile was built from, or None if unknown."""

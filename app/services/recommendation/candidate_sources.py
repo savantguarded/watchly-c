@@ -18,6 +18,7 @@ from app.services.recommendation.filtering import (
 from app.services.recommendation.utils import resolve_tmdb_id
 from app.services.simkl import simkl_service
 from app.services.tmdb.service import TMDBService
+from app.watchly_c.ratings import without_disliked
 
 
 def _era_to_year_start(era: str) -> int | None:
@@ -54,7 +55,7 @@ class CandidateFetcher:
         mtype: str,
     ) -> list[dict[str, Any]]:
         """Fetch recommendations from top items (loved/watched/liked/added)."""
-        top_items = sample_items(library_items, content_type, self.scoring_service, max_items=15)
+        top_items = sample_items(without_disliked(library_items), content_type, self.scoring_service, max_items=15)
 
         candidates = []
         tasks = []
@@ -100,7 +101,7 @@ class CandidateFetcher:
             logger.warning("Simkl API key not found, skipping Simkl recommendations")
             return []
 
-        top_items = sample_items(library_items, content_type, self.scoring_service, max_items=15)
+        top_items = sample_items(without_disliked(library_items), content_type, self.scoring_service, max_items=15)
 
         imdb_ids = []
         for scored_item in top_items:

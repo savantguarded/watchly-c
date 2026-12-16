@@ -178,5 +178,9 @@ class EvidenceCalculator:
                 pass
 
         recency_multiplier = EvidenceCalculator.calculate_recency_multiplier(last_interaction)
+        # A favourite is still a favourite a year on; without the floor it fades to a tenth
+        # in ten weeks and last month's background show outweighs it.
+        if settings.RATED_TASTE and (item.item.rating or 0) >= 8:
+            recency_multiplier = max(recency_multiplier, 0.6)
 
         return base_weight * recency_multiplier

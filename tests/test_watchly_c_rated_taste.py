@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -10,21 +10,21 @@ from app.services.user_cache import user_cache
 from app.watchly_c.ratings import without_disliked
 
 
-def library(rating):
+def library(rating, days_ago=0):
     item = WatchHistoryItem(
         imdb_id="tt1",
         type="movie",
         name="x",
         rating=rating,
         completion=1.0,
-        last_watched=datetime.now(timezone.utc),
+        last_watched=datetime.now(timezone.utc) - timedelta(days=days_ago),
         source="nuvio",
     )
     return watch_history_to_library_collection(WatchHistory(items=[item], source="nuvio"))
 
 
-def weight(rating):
-    scored = ScoringService().process_item(library(rating).all_items()[0])
+def weight(rating, days_ago=0):
+    scored = ScoringService().process_item(library(rating, days_ago).all_items()[0])
     return EvidenceCalculator.calculate_evidence_weight(scored)
 
 
@@ -50,3 +50,11 @@ def test_disliked_titles_are_not_used_to_find_candidates():
     assert without_disliked(library(2)).all_items() == []
     assert len(without_disliked(library(6)).all_items()) == 1
     assert len(without_disliked(library(None)).all_items()) == 1
+
+
+def test_an_old_favourite_keeps_most_of_its_weight():
+    assert weight(10, days_ago=400) == pytest.approx(weight(10) * 0.6)
+
+
+def test_an_old_middling_title_still_fades():
+    assert weight(6, days_ago=400) == pytest.approx(weight(6) * 0.1)

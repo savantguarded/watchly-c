@@ -4,12 +4,15 @@ from typing import Any
 from fastapi import HTTPException
 from loguru import logger
 
+from app.core.config import settings
 from app.core.settings import UserSettings
 from app.models.profile import TasteProfile
+from app.services.profile.scorer import ProfileScorer
 from app.services.recommendation.filtering import RecommendationFiltering, filter_watched_by_imdb
 from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.utils import content_type_to_mtype
 from app.services.tmdb.service import TMDBService
+from app.watchly_c.top_picks import rank_in_full
 
 SMALL_LIBRARY_THRESHOLD = 5
 DIRECTOR_LIMIT = 3
@@ -118,6 +121,19 @@ class CreatorsService:
                 }
                 tasks.append(self._fetch_discover_page(mtype, discover_params, cast_id, "cast"))
 
+        if settings.TOP_PICKS_MIX:
+            # A creator who works mostly in another language fills the plain queries with it,
+            # and the language cap would then leave the row with nothing to show.
+            people = [("with_crew", i) for i, _ in selected_directors] + [("with_cast", i) for i, _ in selected_cast]
+            for role, person_id in people:
+                discover_params = {
+                    role: str(person_id),
+                    "with_original_language": "en",
+                    "vote_count.gte": min_votes,
+                    "vote_average.gte": min_rating,
+                }
+                tasks.append(self._fetch_discover_page(mtype, discover_params, person_id, role))
+
         # Execute all tasks in parallel
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -148,7 +164,10 @@ class CreatorsService:
 
             filtered.append(item)
 
-        # Enrich metadata
+        if settings.TOP_PICKS_MIX:
+            ranked = await rank_in_full(self.tmdb_service, filtered, profile, ProfileScorer(), mtype)
+            filtered = [item for _, item in ranked][: limit * 2]
+
         enriched = await RecommendationMetadata.fetch_batch(
             self.tmdb_service, filtered, content_type, user_settings=self.user_settings
         )

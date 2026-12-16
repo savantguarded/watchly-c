@@ -33,6 +33,7 @@ from app.watchly_c.dedupe import claimed_by_earlier_rows, record_claims
 from app.watchly_c.mixed_context import TypeState, blend, row_states
 from app.watchly_c.mixed_rows import MIXED_ITEM_PREFIX, mixed_recommendations
 from app.watchly_c.relevance import RankedItemService
+from app.watchly_c.rotation import rotated
 from app.watchly_c.theme_rows import MIXED_THEME, WideThemeService, mixed_theme_recommendations
 
 REFRESH_LOCK_PREFIX = "watchly:refreshlock:"
@@ -420,6 +421,8 @@ class CatalogService:
                     mix=False,
                 )
 
+            if settings.TOP_PICKS_ROTATION and catalog_id == "watchly.rec":
+                return await rotated(token, claimed, limit, lambda out: blend(types, states, out, limit, build))
             return await blend(types, states, claimed, limit, build)
 
         mixed_theme = MIXED_THEME.match(catalog_id)

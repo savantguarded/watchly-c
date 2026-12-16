@@ -16,6 +16,7 @@ from app.services.recommendation.catalog_service import catalog_service
 from app.services.redis_service import redis_service
 from app.services.stremio.service import StremioBundle
 from app.services.token_store import token_store
+from app.watchly_c.base_rows import mixed_base_catalog
 from app.watchly_c.seeds import today
 
 router = APIRouter(tags=["watchly-c"])
@@ -103,7 +104,20 @@ async def refresh_account(token: str, credentials: dict) -> bool:
     refreshed = await catalog_updater.refresh_catalogs_for_credentials(token, credentials)
     if refreshed and settings.DAILY_REWATCH:
         await rebuild_rewatch(token, user_settings)
+    if refreshed and settings.TOP_PICKS_ROTATION:
+        await rebuild_top_picks(token, user_settings)
     return refreshed
+
+
+async def rebuild_top_picks(token: str, user_settings: UserSettings) -> None:
+    rows = mixed_base_catalog(user_settings, "watchly.rec", "")
+    if not rows:
+        return
+    ctx = await load_user_context(token)
+    try:
+        await catalog_service._build_catalog(ctx, rows[0]["type"], "watchly.rec", catalog_service._headers())
+    finally:
+        await ctx.close()
 
 
 async def rebuild_rewatch(token: str, user_settings: UserSettings) -> None:

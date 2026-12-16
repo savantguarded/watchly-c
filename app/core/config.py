@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     QUALITY_TOP_PICKS: bool = True
     RATED_TASTE: bool = True
     TOP_PICKS_MIX: bool = True
+    TOP_PICKS_ROTATION: bool = True
     DIGITAL_RELEASE_ONLY: bool = True
     ROTATE_THEME_ROWS: bool = True
     RETIRE_ALL_BASED: bool = True

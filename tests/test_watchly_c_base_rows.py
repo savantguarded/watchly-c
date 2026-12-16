@@ -3,6 +3,7 @@ import asyncio
 from app.core.settings import CatalogConfig, get_default_settings
 from app.models.library import LibraryCollection
 from app.models.profile import TasteProfile
+from app.services.recommendation import catalog_service as cs_module
 from app.services.recommendation.catalog_service import catalog_service
 from app.watchly_c import mixed_context
 from app.watchly_c.base_rows import mixed_base_catalog
@@ -47,7 +48,11 @@ def serve(monkeypatch, user_settings, claimed=None):
     async def other(token, library, content_type, settings_):
         return TasteProfile(), {7}, set()
 
+    async def unrotated(token, claimed, limit, build):
+        return await build(claimed)
+
     monkeypatch.setattr(mixed_context, "other_type_state", other)
+    monkeypatch.setattr(cs_module, "rotated", unrotated)
     picks = FakeTopPicks()
     out = asyncio.run(
         catalog_service._get_recommendations(

@@ -62,11 +62,15 @@ def setup(monkeypatch):
         calls.append(("rows", token))
         return True
 
+    async def top_picks(token, user_settings):
+        calls.append(("top_picks", token))
+
     monkeypatch.setattr(daily_refresh, "redis_service", redis)
     monkeypatch.setattr(daily_refresh.token_store, "get_user_data", get_user_data)
     monkeypatch.setattr(daily_refresh.auth_service, "resolve_auth_key_with_bundle", resolve_auth_key)
     monkeypatch.setattr(daily_refresh.manifest_service, "cache_library_and_profiles", cache_library)
     monkeypatch.setattr(daily_refresh.catalog_updater, "refresh_catalogs_for_credentials", refresh)
+    monkeypatch.setattr(daily_refresh, "rebuild_top_picks", top_picks)
     monkeypatch.setattr(daily_refresh, "today", lambda: date(2026, 10, 22))
     return redis, calls
 
@@ -81,6 +85,7 @@ def test_every_account_is_refreshed_and_external_libraries_are_refetched(setup):
     # The stock refresh already refetches a Stremio library.
     assert ("library", "stremio-acct") not in calls
     assert {("rows", "nuvio-acct"), ("rows", "stremio-acct")} <= set(calls)
+    assert {("top_picks", "nuvio-acct"), ("top_picks", "stremio-acct")} <= set(calls)
 
 
 def test_it_runs_once_a_day_however_often_it_is_called(setup):
@@ -276,3 +281,9 @@ def test_a_freshly_built_row_is_served_in_the_same_order_as_its_cache_hits(monke
 
     assert [m["id"] for m in built["metas"]] == [m["id"] for m in hit]
     assert [m["id"] for m in stored["metas"]] == [m["id"] for m in ROW]
+
+
+def test_top_picks_is_rebuilt_once_under_its_home_type(rebuilds):
+    asyncio.run(daily_refresh.rebuild_top_picks("tok", get_default_settings()))
+
+    assert rebuilds == [("movie", "watchly.rec"), ("closed", "")]

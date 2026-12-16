@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from typing import Any
 
 from app.models.profile import TasteProfile
@@ -5,6 +6,7 @@ from app.services.profile.scorer import ProfileScorer
 from app.services.tmdb.service import TMDBService
 from app.watchly_c.fit import keyword_ids
 from app.watchly_c.relevance import clears_floor, details_for, quality
+from app.watchly_c.seeds import today
 
 FLOOR = 6.8
 MIN_VOTES = 200
@@ -31,18 +33,37 @@ GEM_SHORTLIST = 60
 GEM_MAX_VOTES = {"movie": 3000, "tv": 800}
 GEM_FLOOR = 7.2
 GEM_EVERY = 2
+# A title this new has few votes because it is new, not because it was overlooked.
+GEM_MIN_AGE = timedelta(days=365)
+FAMOUS_VOTES = {"movie": 15000, "tv": 4000}
+FAMOUS_EVERY = 4
 FOREIGN_EVERY = 7
 
 
+def released(item: dict[str, Any]) -> date | None:
+    raw = item.get("release_date") or item.get("first_air_date")
+    return date.fromisoformat(raw[:10]) if raw else None
+
+
 def is_gem(item: dict[str, Any], mtype: str) -> bool:
-    return (item.get("vote_count") or 0) <= GEM_MAX_VOTES[mtype] and clears_floor(item, GEM_FLOOR, MIN_VOTES)
+    when = released(item)
+    return (
+        (item.get("vote_count") or 0) <= GEM_MAX_VOTES[mtype]
+        and clears_floor(item, GEM_FLOOR, MIN_VOTES)
+        and (when is None or when <= today() - GEM_MIN_AGE)
+    )
+
+
+def is_famous(item: dict[str, Any], mtype: str) -> bool:
+    return (item.get("vote_count") or 0) > FAMOUS_VOTES[mtype]
 
 
 def arrange(
     scored: list[tuple[float, dict]], profile: TasteProfile, mtype: str
 ) -> list[tuple[float, dict]]:
-    """Best first, except that every other place goes to the best gem left and a
-    foreign-language title waits until the row has room for one."""
+    """Best first, except that every other place goes to the best gem left, a title
+    everyone has heard of gets at most one place in four, and a foreign-language title
+    waits until the row has room for one."""
     strong_genres = {genre for genre, _ in profile.get_top_genres(limit=5)}
     english, foreign = [], []
     for pair in scored:
@@ -53,7 +74,7 @@ def arrange(
             foreign.append(pair)
 
     out: list[tuple[float, dict]] = []
-    foreign_used = 0
+    foreign_used = famous_used = 0
     while english:
         place = len(out) + 1
         pool = english
@@ -63,9 +84,13 @@ def arrange(
         elif foreign and place % FOREIGN_EVERY == 0:
             pool = foreign
             foreign_used += 1
-        pick = 0
+        pick = None
         if pool is english and place % GEM_EVERY == 0:
-            pick = next((n for n, (_, item) in enumerate(pool) if is_gem(item, mtype)), 0)
+            pick = next((n for n, (_, item) in enumerate(pool) if is_gem(item, mtype)), None)
+        if pick is None and pool is english and famous_used * FAMOUS_EVERY >= place:
+            pick = next((n for n, (_, item) in enumerate(pool) if not is_famous(item, mtype)), None)
+        pick = pick or 0
+        famous_used += is_famous(pool[pick][1], mtype)
         out.append(pool.pop(pick))
     return out
 

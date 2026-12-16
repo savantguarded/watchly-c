@@ -76,7 +76,7 @@ DRAMA = TasteProfile(genre_scores={18: 10.0})
 
 
 def test_every_other_pick_is_a_gem():
-    out = arrange(scored(12) + scored(8, votes=900, start=100, score=0.5), DRAMA, "movie")
+    out = arrange(scored(12, votes=8000) + scored(8, votes=900, start=100, score=0.5), DRAMA, "movie")
     first = [item["id"] >= 100 for _, item in out[:12]]
     assert first == [False, True] * 6
 
@@ -109,3 +109,18 @@ def test_keywords_decide_between_titles_that_look_alike_in_a_list_result():
     items = [{**title(n, 7.8, votes=20000), "genre_ids": [18]} for n in (1, 2)]
     out = asyncio.run(rank_in_full(DetailsTMDB(), items, profile, ProfileScorer(), "movie"))
     assert [item["id"] for _, item in out] == [2, 1]
+
+
+def test_a_new_release_is_not_a_hidden_gem():
+    from app.watchly_c.top_picks import is_gem, today
+
+    old = {"vote_average": 8.0, "vote_count": 900, "release_date": "2015-01-01"}
+    new = {**old, "release_date": today().isoformat()}
+    assert is_gem(old, "movie") and not is_gem(new, "movie")
+
+
+def test_famous_titles_get_at_most_one_place_in_four():
+    out = arrange(scored(20, votes=50000) + scored(20, votes=8000, start=100, score=0.5), DRAMA, "movie")
+    famous = [item["vote_count"] > 15000 for _, item in out[:16]]
+    for length in range(1, 17):
+        assert sum(famous[:length]) * 4 <= length + 3

@@ -20,7 +20,7 @@ from app.services.simkl import simkl_service
 from app.services.tmdb.service import TMDBService
 from app.watchly_c.ratings import without_disliked
 from app.watchly_c.seeds import today
-from app.watchly_c.top_picks import GEM_FLOOR, GEM_MAX_VOTES
+from app.watchly_c.top_picks import GEM_FLOOR, GEM_MAX_VOTES, GEM_MIN_AGE
 
 
 def _era_to_year_start(era: str) -> int | None:
@@ -246,7 +246,13 @@ class CandidateFetcher:
                     with_genres=str(genre_id),
                     with_original_language="en",
                     page=1 + today().toordinal() % 3,
-                    **{"vote_average.gte": GEM_FLOOR, "vote_count.lte": GEM_MAX_VOTES[mtype]},
+                    **{
+                        "vote_average.gte": GEM_FLOOR,
+                        "vote_count.lte": GEM_MAX_VOTES[mtype],
+                        f"{'first_air_date' if mtype == 'tv' else 'primary_release_date'}.lte": (
+                            today() - GEM_MIN_AGE
+                        ).isoformat(),
+                    },
                 )
 
         logger.debug(f"Fetching {len(tasks)} discover queries with profile features")

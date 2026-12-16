@@ -110,12 +110,15 @@ async def refresh_account(token: str, credentials: dict) -> bool:
 
 
 async def rebuild_top_picks(token: str, user_settings: UserSettings) -> None:
-    rows = mixed_base_catalog(user_settings, "watchly.rec", "")
+    rows = [
+        row for catalog_id in ("watchly.rec", "watchly.creators") for row in mixed_base_catalog(user_settings, catalog_id, "")
+    ]
     if not rows:
         return
     ctx = await load_user_context(token)
     try:
-        await catalog_service._build_catalog(ctx, rows[0]["type"], "watchly.rec", catalog_service._headers())
+        for row in rows:
+            await catalog_service._build_catalog(ctx, row["type"], row["id"], catalog_service._headers())
     finally:
         await ctx.close()
 

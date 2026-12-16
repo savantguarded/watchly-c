@@ -421,8 +421,8 @@ class CatalogService:
                     mix=False,
                 )
 
-            if settings.TOP_PICKS_ROTATION and catalog_id == "watchly.rec":
-                return await rotated(token, claimed, limit, lambda out: blend(types, states, out, limit, build))
+            if settings.TOP_PICKS_ROTATION and catalog_id in ("watchly.rec", "watchly.creators"):
+                return await rotated(token, catalog_id, claimed, limit, lambda out: blend(types, states, out, limit, build))
             return await blend(types, states, claimed, limit, build)
 
         mixed_theme = MIXED_THEME.match(catalog_id)

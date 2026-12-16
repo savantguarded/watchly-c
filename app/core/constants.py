@@ -36,7 +36,7 @@ MANIFEST_KEY: str = "watchly:manifest:{version}:{token}"
 SEED_LOG_KEY: str = "watchly:c:seeds:v2:{token}"
 # Watchly C: one daily refresh run per day, however often the cron fires. Held briefly
 # while a run is in flight and for the rest of the day only once it finished cleanly.
-TOP_PICKS_LOG_KEY: str = "watchly:c:top_picks:{token}"
+TOP_PICKS_LOG_KEY: str = "watchly:c:rotation:{token}:{catalog_id}"
 DAILY_REFRESH_RUN_KEY: str = "watchly:c:daily_refresh:run:{day}"
 # Watchly C: the titles one row is showing, so rows built after it can leave them out.
 CLAIMS_KEY: str = "watchly:c:claims:{token}:{content_type}:{catalog_id}"

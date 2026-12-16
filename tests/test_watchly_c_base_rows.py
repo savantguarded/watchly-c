@@ -48,7 +48,7 @@ def serve(monkeypatch, user_settings, claimed=None):
     async def other(token, library, content_type, settings_):
         return TasteProfile(), {7}, set()
 
-    async def unrotated(token, claimed, limit, build):
+    async def unrotated(token, catalog_id, claimed, limit, build):
         return await build(claimed)
 
     monkeypatch.setattr(mixed_context, "other_type_state", other)

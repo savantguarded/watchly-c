@@ -34,11 +34,12 @@ def resting(log: ShownLog, day: date) -> dict[str, set[int]]:
 
 async def rotated(
     token: str,
+    catalog_id: str,
     claimed: dict[str, set[int]],
     limit: int,
     build: Callable[[dict[str, set[int]]], Awaitable[list[dict[str, Any]]]],
 ) -> list[dict[str, Any]]:
-    key = TOP_PICKS_LOG_KEY.format(token=token)
+    key = TOP_PICKS_LOG_KEY.format(token=token, catalog_id=catalog_id)
     day = today()
     raw = await redis_service.get(key)
     log = prune(json.loads(raw), day) if raw else {}

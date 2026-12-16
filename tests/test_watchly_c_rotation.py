@@ -31,7 +31,7 @@ def row_on(monkeypatch):
             left = [n for n in pool if n not in out.get("movie", set())]
             return [{"type": "movie", "_tmdb_id": n} for n in left[:limit]]
 
-        return [m["_tmdb_id"] for m in asyncio.run(rotation.rotated("tok", {}, limit, build))]
+        return [m["_tmdb_id"] for m in asyncio.run(rotation.rotated("tok", "watchly.rec", {}, limit, build))]
 
     return run
 

@@ -1,4 +1,5 @@
 import asyncio
+import random
 from datetime import date
 from typing import Any
 
@@ -7,7 +8,7 @@ from loguru import logger
 from app.core.config import settings
 from app.core.settings import UserSettings
 from app.models.library import LibraryCollection
-from app.models.profile import TasteProfile
+from app.models.profile import ScoredItem, TasteProfile
 from app.services.profile.sampling import sample_items
 from app.services.profile.scoring import ScoringService
 from app.services.recommendation.filtering import (
@@ -18,9 +19,14 @@ from app.services.recommendation.filtering import (
 from app.services.recommendation.utils import resolve_tmdb_id
 from app.services.simkl import simkl_service
 from app.services.tmdb.service import TMDBService
+from app.watchly_c.draws import draw_date, weighted_draw
 from app.watchly_c.ratings import without_disliked
 from app.watchly_c.seeds import today
 from app.watchly_c.top_picks import GEM_FLOOR, GEM_MAX_VOTES, GEM_MIN_AGE
+
+SEED_ITEMS = 15
+# How far into the library a day's seed titles can come from, with DAILY_PICKS_DRAW.
+SEED_POOL = 60
 
 
 def _era_to_year_start(era: str) -> int | None:
@@ -50,6 +56,19 @@ class CandidateFetcher:
         self.user_settings = user_settings
         self.scoring_service = scoring_service or ScoringService()
 
+    @staticmethod
+    def _draw_rng(mtype: str) -> random.Random:
+        return random.Random(f"{draw_date().isoformat()}|{mtype}|picks")
+
+    def _seed_items(self, library_items: LibraryCollection, content_type: str, mtype: str) -> list[ScoredItem]:
+        """The library titles today's picks are drawn from. A fixed top 15 started every
+        day's row from the same place, so the row could only ever reshuffle one pool."""
+        library = without_disliked(library_items)
+        if not settings.DAILY_PICKS_DRAW:
+            return sample_items(library, content_type, self.scoring_service, max_items=SEED_ITEMS)
+        pool = sample_items(library, content_type, self.scoring_service, max_items=SEED_POOL)
+        return [s for s, _ in weighted_draw([(s, s.score) for s in pool], SEED_ITEMS, self._draw_rng(mtype))]
+
     async def fetch_recommendations_from_top_items(
         self,
         library_items: LibraryCollection,
@@ -57,7 +76,7 @@ class CandidateFetcher:
         mtype: str,
     ) -> list[dict[str, Any]]:
         """Fetch recommendations from top items (loved/watched/liked/added)."""
-        top_items = sample_items(without_disliked(library_items), content_type, self.scoring_service, max_items=15)
+        top_items = self._seed_items(library_items, content_type, mtype)
 
         candidates = []
         tasks = []
@@ -103,7 +122,7 @@ class CandidateFetcher:
             logger.warning("Simkl API key not found, skipping Simkl recommendations")
             return []
 
-        top_items = sample_items(without_disliked(library_items), content_type, self.scoring_service, max_items=15)
+        top_items = self._seed_items(library_items, content_type, mtype)
 
         imdb_ids = []
         for scored_item in top_items:
@@ -168,6 +187,15 @@ class CandidateFetcher:
         top_cast = profile.get_top_cast(limit=5)
         top_eras = profile.get_top_eras(limit=2)
         top_countries = profile.get_top_countries(limit=5)
+        first_page = 1
+        if settings.DAILY_PICKS_DRAW:
+            # Each day takes its own handful from deeper down the profile, and its own pages.
+            rng = self._draw_rng(mtype)
+            top_keywords = weighted_draw(profile.get_top_keywords(limit=20), 5, rng)
+            top_directors = weighted_draw(profile.get_top_directors(limit=10), 3, rng)
+            top_cast = weighted_draw(profile.get_top_cast(limit=15), 5, rng)
+            top_eras = weighted_draw(profile.get_top_eras(limit=3), 1, rng)
+            first_page = rng.randint(1, 3)
 
         candidates = []
         tasks = []
@@ -179,12 +207,12 @@ class CandidateFetcher:
                 mtype,
                 without_genres,
                 with_genres="|".join(str(g) for g in genre_ids),
-                page=1,
+                page=first_page,
             )
 
         if top_keywords:
             keyword_ids = [k[0] for k in top_keywords]
-            for page in range(1, 3):
+            for page in range(first_page, first_page + 2):
                 self._add_discover_task(
                     tasks,
                     mtype,
@@ -200,7 +228,7 @@ class CandidateFetcher:
                 mtype,
                 without_genres,
                 with_crew="|".join(str(d) for d in director_ids),
-                page=1,
+                page=first_page,
             )
 
         if top_cast:
@@ -210,7 +238,7 @@ class CandidateFetcher:
                 mtype,
                 without_genres,
                 with_cast="|".join(str(c) for c in cast_ids),
-                page=1,
+                page=first_page,
             )
 
         if top_eras:
@@ -224,7 +252,7 @@ class CandidateFetcher:
                 params = {
                     f"{prefix}.gte": f"{year_start}-01-01",
                     f"{prefix}.lte": lte_prefix,
-                    "page": 1,
+                    "page": first_page,
                 }
                 self._add_discover_task(tasks, mtype, without_genres, **params)
 
@@ -232,7 +260,7 @@ class CandidateFetcher:
             country_codes = [c[0] for c in top_countries]
             params = {
                 "with_origin_country": "|".join(country_codes),
-                "page": 1,
+                "page": first_page,
             }
             self._add_discover_task(tasks, mtype, without_genres, **params)
 
@@ -245,7 +273,7 @@ class CandidateFetcher:
                     without_genres,
                     with_genres=str(genre_id),
                     with_original_language="en",
-                    page=1 + today().toordinal() % 3,
+                    page=1 + draw_date().toordinal() % 5,
                     **{
                         "vote_average.gte": GEM_FLOOR,
                         "vote_count.lte": GEM_MAX_VOTES[mtype],

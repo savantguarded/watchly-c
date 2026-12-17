@@ -42,6 +42,8 @@ DAILY_REFRESH_RUN_KEY: str = "watchly:c:daily_refresh:run:{day}"
 CLAIMS_KEY: str = "watchly:c:claims:{token}:{content_type}:{catalog_id}"
 # Watchly C: which seasonal/contextual rows a token was given today, and when each last ran.
 CONTEXT_LOG_KEY: str = "watchly:c:context:{token}"
+# Watchly C: how many dashboard Refreshes a token has made, each moving its daily draws on a day.
+DRAW_SHIFT_KEY: str = "watchly:c:draw_shift:{token}"
 # Watchly C: whether it rains today, shared by every account. v2: the rain threshold rose,
 # so answers kept under the old one are not reused.
 WEATHER_KEY: str = "watchly:c:rain:v2:{day}"

@@ -25,7 +25,7 @@ def row_on(monkeypatch):
     monkeypatch.setattr(rotation, "redis_service", Store())
 
     def run(offset, pool=range(1, 300), limit=20):
-        monkeypatch.setattr(rotation, "today", lambda: START + timedelta(days=offset))
+        monkeypatch.setattr(rotation, "draw_date", lambda: START + timedelta(days=offset))
 
         async def build(out):
             left = [n for n in pool if n not in out.get("movie", set())]
@@ -40,21 +40,15 @@ def test_a_rebuild_on_the_same_day_keeps_the_row(row_on):
     assert row_on(0) == row_on(0)
 
 
-def test_nothing_stays_longer_than_four_days(row_on):
-    rows = [set(row_on(d)) for d in range(8)]
-    for title in rows[0]:
-        assert sum(title in row for row in rows) <= 4
-
-
-def test_part_of_the_row_leaves_before_the_rest(row_on):
-    rows = [set(row_on(d)) for d in range(3)]
-    assert 0 < len(rows[0] - rows[2]) < 20
+def test_every_title_is_new_the_next_day(row_on):
+    rows = [set(row_on(d)) for d in range(5)]
+    for d in range(1, 5):
+        assert not rows[d] & set().union(*rows[:d])
 
 
 def test_a_title_returns_after_its_month_off(row_on):
-    row_on(0)
-    row_on(1)
-    assert 3 not in row_on(2)
+    assert 3 in row_on(0)
+    assert 3 not in row_on(1)
     assert 3 in row_on(40)
 
 

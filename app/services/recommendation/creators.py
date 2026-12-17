@@ -1,4 +1,5 @@
 import asyncio
+import random
 from typing import Any
 
 from fastapi import HTTPException
@@ -12,12 +13,15 @@ from app.services.recommendation.filtering import RecommendationFiltering, filte
 from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.utils import content_type_to_mtype
 from app.services.tmdb.service import TMDBService
+from app.watchly_c.draws import draw_date, weighted_draw
 from app.watchly_c.top_picks import cap_foreign, rank_in_full
 
 SMALL_LIBRARY_THRESHOLD = 5
 DIRECTOR_LIMIT = 3
 CAST_LIMIT = 3
 MIN_FREQUENCY = 2
+# With DAILY_PICKS_DRAW, each day's creators come from this many times the limit.
+DRAW_REACH = 3
 
 
 class CreatorsService:
@@ -57,9 +61,18 @@ class CreatorsService:
         """Keep score-sorted creators whose appearance count meets the threshold."""
         return [(cid, score) for cid, score in score_pairs if frequency.get(cid, 0) >= MIN_FREQUENCY][:limit]
 
-    def _select_directors(self, profile: TasteProfile) -> list[tuple[int, float]]:
+    @staticmethod
+    def _todays(recurring: list[tuple[int, float]], limit: int, rng: random.Random | None) -> list[tuple[int, float]]:
+        """With a draw, `limit` of the recurring creators picked for the day, so the row
+        isn't the same three directors' films every day."""
+        return weighted_draw(recurring, limit, rng) if rng else recurring[:limit]
+
+    def _select_directors(self, profile: TasteProfile, rng: random.Random | None = None) -> list[tuple[int, float]]:
         all_directors = sorted(profile.director_scores.items(), key=lambda kv: kv[1], reverse=True)
-        recurring = self._select_recurring(all_directors, profile.director_frequency, DIRECTOR_LIMIT)
+        reach = DIRECTOR_LIMIT * DRAW_REACH if rng else DIRECTOR_LIMIT
+        recurring = self._todays(
+            self._select_recurring(all_directors, profile.director_frequency, reach), DIRECTOR_LIMIT, rng
+        )
         if recurring:
             return recurring
         # Small-library fallback: brand-new users haven't had a chance to
@@ -70,9 +83,10 @@ class CreatorsService:
             return all_directors[:1]
         return []
 
-    def _select_cast(self, profile: TasteProfile) -> list[tuple[int, float]]:
+    def _select_cast(self, profile: TasteProfile, rng: random.Random | None = None) -> list[tuple[int, float]]:
         all_cast = sorted(profile.cast_scores.items(), key=lambda kv: kv[1], reverse=True)
-        return self._select_recurring(all_cast, profile.cast_frequency, CAST_LIMIT)
+        reach = CAST_LIMIT * DRAW_REACH if rng else CAST_LIMIT
+        return self._todays(self._select_recurring(all_cast, profile.cast_frequency, reach), CAST_LIMIT, rng)
 
     async def get_recommendations_from_creators(
         self,
@@ -84,8 +98,9 @@ class CreatorsService:
     ) -> list[dict[str, Any]]:
         mtype = content_type_to_mtype(content_type)
 
-        selected_directors = self._select_directors(profile)
-        selected_cast = self._select_cast(profile)
+        rng = random.Random(f"{draw_date().isoformat()}|{mtype}|creators") if settings.DAILY_PICKS_DRAW else None
+        selected_directors = self._select_directors(profile, rng)
+        selected_cast = self._select_cast(profile, rng)
 
         if not selected_directors and not selected_cast:
             raise HTTPException(status_code=404, detail="No recurring directors or cast in profile")

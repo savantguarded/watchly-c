@@ -5,17 +5,12 @@ from typing import Any
 
 from app.core.constants import TOP_PICKS_LOG_KEY
 from app.services.redis_service import redis_service
-from app.watchly_c.seeds import today
+from app.watchly_c.draws import draw_date
 
 REST_DAYS = 30
 
 # type -> TMDB id -> the days it was in the row
 ShownLog = dict[str, dict[str, list[str]]]
-
-
-def days_allowed(tmdb_id: int) -> int:
-    """2 to 4, by id, so titles that arrived together don't all leave together."""
-    return 2 + tmdb_id % 3
 
 
 def prune(log: ShownLog, day: date) -> ShownLog:
@@ -24,12 +19,10 @@ def prune(log: ShownLog, day: date) -> ShownLog:
 
 
 def resting(log: ShownLog, day: date) -> dict[str, set[int]]:
-    """A title already in today's row isn't resting, so a rebuild the same day keeps it."""
+    """Every title shown on an earlier draw. One already in this draw's row isn't resting,
+    so a rebuild on the same draw keeps it."""
     now = day.isoformat()
-    return {
-        t: {int(i) for i, days in titles.items() if now not in days and len(days) >= days_allowed(int(i))}
-        for t, titles in log.items()
-    }
+    return {t: {int(i) for i, days in titles.items() if now not in days} for t, titles in log.items()}
 
 
 async def rotated(
@@ -40,7 +33,7 @@ async def rotated(
     build: Callable[[dict[str, set[int]]], Awaitable[list[dict[str, Any]]]],
 ) -> list[dict[str, Any]]:
     key = TOP_PICKS_LOG_KEY.format(token=token, catalog_id=catalog_id)
-    day = today()
+    day = draw_date()
     raw = await redis_service.get(key)
     log = prune(json.loads(raw), day) if raw else {}
     out_today = resting(log, day)

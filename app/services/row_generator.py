@@ -21,7 +21,7 @@ from app.services.llm import llm_service
 from app.services.tmdb.countries import COUNTRY_ADJECTIVES
 from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import TMDBService, get_tmdb_service
-from app.watchly_c.seeds import today
+from app.watchly_c.draws import draw_date
 from app.watchly_c.theme_rotation import GENRE_POOL, KEYWORD_POOL, day_slice
 from app.watchly_c.theme_titles import (
     KEYWORD_LINES,
@@ -360,8 +360,8 @@ class RowGeneratorService:
         build_count = wanted + CLUSTER_SPARES
         if rotate:
             # Per three rows: a genre for each, a second genre for the blend, a keyword for the core and the rising row.
-            genres = day_slice(genres, build_count + 1 + build_count // 3, today())
-            keywords = day_slice(keywords, -(-2 * build_count // 3), today())
+            genres = day_slice(genres, build_count + 1 + build_count // 3, draw_date())
+            keywords = day_slice(keywords, -(-2 * build_count // 3), draw_date())
 
         # The structured path asks for exactly three rows and knows nothing of the other type's
         # rows, so with row counts and no-repeat rows the model only writes titles.
@@ -411,7 +411,7 @@ class RowGeneratorService:
 
         if explore:
             # A different deep keyword leads each day; ones already on screen are passed over.
-            start = today().toordinal() % len(deep) if deep else 0
+            start = draw_date().toordinal() % len(deep) if deep else 0
             for kid, _ in deep[start:] + deep[:start]:
                 claims = _claims([(ROLE_ANCHOR, AXIS_KEYWORD, kid)], keyword_names)
                 if not claims & taken:

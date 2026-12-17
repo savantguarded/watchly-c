@@ -25,6 +25,7 @@ from app.services.recommendation.scoring import RecommendationScoring
 from app.services.recommendation.utils import content_type_to_mtype, resolve_tmdb_id
 from app.services.redis_service import redis_service
 from app.services.tmdb.service import TMDBService
+from app.watchly_c.draws import draw_date
 from app.watchly_c.mixed_context import TypeState, blend
 from app.watchly_c.relevance import BASE_FLOOR, MIN_VOTES, clears_floor, quality, row_size
 from app.watchly_c.row_slots import fill_slots
@@ -1910,13 +1911,16 @@ def spec_clusters(spec: Spec) -> set[str]:
     return clusters
 
 
-def choose_specs(types: list[str], today_: Today, shown: dict[str, str], rng: random.Random, count: int) -> list[Spec]:
+def choose_specs(
+    types: list[str], today_: Today, shown: dict[str, str], rng: random.Random, count: int, drawn: date | None = None
+) -> list[Spec]:
     """`count` distinct specs for a mixed set of rows, in slot order. Pinned rows come
     first. The rest cycle through season, moment and evergreen kinds, taking the spec
     shown longest ago in each, so every row that fits the day gets its turn. A kind with
     nothing that fits (no season, a dry weekday, every one shown this week) hands its place
-    to the evergreen rows."""
-    recent = (today_.day - timedelta(days=REPEAT_AFTER_DAYS - 1)).isoformat()
+    to the evergreen rows. `shown` is stamped with draw dates (see `draw_date`), so the
+    repeat window is measured from the draw, `drawn`, not the calendar day."""
+    recent = ((drawn or today_.day) - timedelta(days=REPEAT_AFTER_DAYS - 1)).isoformat()
     usable = [
         s
         for s in SPECS
@@ -1967,19 +1971,23 @@ async def context_catalogs(
         return []
 
     day = today()
+    # The season, weather and date fields go by the real day; which rows get their turn
+    # goes by the draw, so a Refresh hands the slots to rows not yet shown.
+    drawn = draw_date()
+    draw = drawn.isoformat()
     key = f"{config.rows}:{'+'.join(types)}"
     raw = await redis_service.get(CONTEXT_LOG_KEY.format(token=token)) if token else None
     log: dict[str, Any] = json.loads(raw) if raw else {}
-    if log.get("v") != LOG_VERSION or log.get("day") != day.isoformat():
-        log = {"v": LOG_VERSION, "day": day.isoformat(), "shown": log.get("shown", {})}
+    if log.get("v") != LOG_VERSION or log.get("day") != draw:
+        log = {"v": LOG_VERSION, "day": draw, "shown": log.get("shown", {})}
 
     if log.get("key") != key:
         movie_pool = [i for i in library.loved + library.liked + library.watched if i.type == "movie"]
         today_ = Today(day, await rains_today(day), bool(movie_pool) and "movie" in types)
-        rng = random.Random(f"{token}:{day.isoformat()}")
+        rng = random.Random(f"{token}:{draw}")
         picks = []
-        for spec in choose_specs(types, today_, log["shown"], rng, config.rows):
-            log["shown"][spec.key] = day.isoformat()
+        for spec in choose_specs(types, today_, log["shown"], rng, config.rows, drawn):
+            log["shown"][spec.key] = draw
             picks.append(await _pick(token, spec, day, movie_pool, last_watched, year_min))
         log["picks"], log["key"] = picks, key
         if token:

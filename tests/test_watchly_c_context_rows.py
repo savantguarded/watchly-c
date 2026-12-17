@@ -7,7 +7,7 @@ import pytest
 
 from app.core.settings import CatalogConfig, get_default_settings
 from app.models.library import LibraryCollection, StremioLibraryItem
-from app.watchly_c import context_rows
+from app.watchly_c import context_rows, draws
 from app.watchly_c.context_rows import (
     CONTEXT_PREFIX,
     SPEC_BY_KEY,
@@ -217,6 +217,7 @@ def world(monkeypatch):
 
     monkeypatch.setattr(context_rows, "rains_today", dry)
     monkeypatch.setattr(context_rows, "today", lambda: date(2026, 10, 27))
+    monkeypatch.setattr(draws, "today", lambda: date(2026, 10, 27))
 
     async def seeds(token, pool, count, bucket, last_watched):
         return pool[:count]
@@ -268,7 +269,19 @@ def test_a_disabled_catalog_or_type_gives_no_rows(world):
 def test_a_new_day_moves_on_to_rows_not_shown_yet(world, monkeypatch):
     _, first = build()
     monkeypatch.setattr(context_rows, "today", lambda: date(2026, 10, 28))
+    monkeypatch.setattr(draws, "today", lambda: date(2026, 10, 28))
     _, second = build()
+
+    assert first["movie"]["ctx.2"] != second["movie"]["ctx.2"]
+
+
+def test_a_refresh_hands_the_slots_to_rows_not_shown_yet(world):
+    _, first = build()
+    shift = draws._shift.set(1)
+    try:
+        _, second = build()
+    finally:
+        draws._shift.reset(shift)
 
     assert first["movie"]["ctx.2"] != second["movie"]["ctx.2"]
 

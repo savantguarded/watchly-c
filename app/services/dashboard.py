@@ -10,6 +10,7 @@ from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import get_tmdb_service
 from app.services.token_store import token_store
 from app.services.user_cache import user_cache
+from app.watchly_c.draws import redraw
 from app.watchly_c.seeds import reroll_seeds
 
 
@@ -118,6 +119,8 @@ class DashboardService:
 
         if settings.REROLL_SEEDS_ON_REFRESH:
             await reroll_seeds(token)
+        if settings.REDRAW_ON_REFRESH:
+            await redraw(token)
         await user_cache.invalidate_all_user_data(token)
         await catalog_updater.trigger_update(token, credentials)
         return True

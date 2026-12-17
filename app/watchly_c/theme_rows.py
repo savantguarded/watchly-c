@@ -23,12 +23,12 @@ from app.services.recommendation.scoring import RecommendationScoring
 from app.services.recommendation.theme_based import ThemeBasedService
 from app.services.recommendation.utils import content_type_to_mtype
 from app.services.row_generator import RowDefinition
+from app.watchly_c.draws import draw_date
 from app.watchly_c.fit import keyword_ids
 from app.watchly_c.mixed_context import TypeState, blend
 from app.watchly_c.mixed_rows import MOVIE_TO_SERIES_GENRES, OTHER_TYPE, SERIES_TO_MOVIE_GENRES
 from app.watchly_c.relevance import BASE_FLOOR, clears_floor, language_ok, quality
 from app.watchly_c.row_slots import fill_slots
-from app.watchly_c.seeds import today
 
 # Each discover query is read in two orders, so a row draws on the well-known titles of
 # its theme and the best-rated ones alike.
@@ -114,7 +114,7 @@ class ThemeAxes:
 def day_order(items: list[dict[str, Any]], row_key: str, score: Callable[[dict[str, Any]], float]):
     """A weighted draw without replacement, seeded by the row and the day: better-scored
     titles still tend to lead, but which ones lead changes from one day to the next."""
-    rng = random.Random(f"{row_key}|{today().isoformat()}")
+    rng = random.Random(f"{row_key}|{draw_date().isoformat()}")
     keys = {i["id"]: rng.random() ** (1 / max(score(i), 0.01) ** SHARPNESS) for i in items}
     return sorted(items, key=lambda i: keys[i["id"]], reverse=True)
 

@@ -66,7 +66,7 @@ def keyworded_batch(keyworded: set[int]):
 
 def serve(monkeypatch, tmdb: FakeTMDB, theme: str, limit=20, day=date(2026, 11, 9)):
     monkeypatch.setattr(theme_rows.RecommendationMetadata, "fetch_batch", keyworded_batch(tmdb.keyworded))
-    monkeypatch.setattr(theme_rows, "today", lambda: day)
+    monkeypatch.setattr(theme_rows, "draw_date", lambda: day)
     service = WideThemeService(tmdb, get_default_settings())
     return asyncio.run(service.get_recommendations_for_theme(theme, "movie", None, set(), set(), limit))
 
@@ -165,7 +165,7 @@ def test_a_keyword_row_drops_picks_whose_details_lack_the_keyword(monkeypatch):
     catalogue = [candidate(1, genres=(CRIME,)), candidate(2, genres=(CRIME,))]
     tmdb = FakeTMDB(catalogue, keyworded={1, 2})
     monkeypatch.setattr(theme_rows.RecommendationMetadata, "fetch_batch", keyworded_batch({1}))
-    monkeypatch.setattr(theme_rows, "today", lambda: date(2026, 11, 9))
+    monkeypatch.setattr(theme_rows, "draw_date", lambda: date(2026, 11, 9))
     service = WideThemeService(tmdb, get_default_settings())
 
     out = asyncio.run(service.get_recommendations_for_theme(f"watchly.theme.a:g80.f:k{MURDER}", "movie", limit=2))

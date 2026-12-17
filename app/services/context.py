@@ -11,6 +11,7 @@ from app.services.auth import auth_service
 from app.services.stremio.service import StremioBundle
 from app.services.token_store import token_store
 from app.services.user_cache import user_cache
+from app.watchly_c.draws import load_draw_shift
 
 
 @dataclass
@@ -70,6 +71,7 @@ async def load_user_context(
         )
 
     user_settings = extract_settings(credentials)
+    await load_draw_shift(token)
     bundle = StremioBundle()
 
     try:

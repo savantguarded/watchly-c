@@ -133,7 +133,7 @@ def test_the_explore_row_comes_from_below_the_usual_pool(monkeypatch):
     service = _service(monkeypatch, DEEP_NAMES)
     deep_days = 0
     for n in range(14):
-        monkeypatch.setattr("app.services.row_generator.today", lambda n=n: DAY + timedelta(days=n))
+        monkeypatch.setattr("app.services.row_generator.draw_date", lambda n=n: DAY + timedelta(days=n))
         random.seed(n)
         rows = asyncio.run(service.generate_rows(DEEP_PROFILE, "movie", None, 4, avoid_families=set(), explore=True))
         assert len(rows) == 4
@@ -146,7 +146,7 @@ def test_the_explore_row_moves_on_each_day(monkeypatch):
     service = _service(monkeypatch, DEEP_NAMES)
     picks = []
     for n in range(7):
-        monkeypatch.setattr("app.services.row_generator.today", lambda n=n: DAY + timedelta(days=n))
+        monkeypatch.setattr("app.services.row_generator.draw_date", lambda n=n: DAY + timedelta(days=n))
         rows = asyncio.run(service.generate_rows(DEEP_PROFILE, "movie", None, 4, avoid_families=set(), explore=True))
         picks.append(keyword_family(DEEP_NAMES[_keywords(rows[-1:])[0]]))
     assert len(set(picks)) == 7

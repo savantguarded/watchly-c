@@ -16,7 +16,8 @@ from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.scoring import RecommendationScoring
 from app.services.recommendation.utils import content_type_to_mtype, resolve_tmdb_id
 from app.services.tmdb.service import TMDBService
-from app.watchly_c.seeds import rating_of, today
+from app.watchly_c.draws import draw_date
+from app.watchly_c.seeds import rating_of
 
 COOLDOWN = timedelta(days=180)
 # A type with fewer cooled titles than this many days' worth also takes in newer ones,
@@ -87,7 +88,7 @@ class RewatchService:
             return []
 
         scoring = ScoringService()
-        sampled = [scoring.process_item(history[item_id][0]) for item_id in todays_slice(pool, size, today())]
+        sampled = [scoring.process_item(history[item_id][0]) for item_id in todays_slice(pool, size, draw_date())]
 
         mtype = content_type_to_mtype(content_type)
         tmdb_ids = await asyncio.gather(*(resolve_tmdb_id(s.item.id, self.tmdb_service) for s in sampled))

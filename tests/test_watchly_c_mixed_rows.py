@@ -123,7 +123,7 @@ class FakeItemService:
         self.calls = []
 
     async def get_recommendations_for_item(
-        self, item_id, content_type, watched_tmdb, watched_imdb, limit, seed_rating=None
+        self, item_id, content_type, watched_tmdb, watched_imdb, limit, seed_rating=None, profile=None
     ):
         self.calls.append((item_id, content_type))
         return self.same
@@ -174,6 +174,9 @@ async def fake_fetch_batch(tmdb_service, items, media_type, user_settings=None):
 @pytest.fixture
 def patched(monkeypatch):
     monkeypatch.setattr(mixed_rows.RecommendationMetadata, "fetch_batch", fake_fetch_batch)
+    # These check how cross-type cards are found; whether a keyword match alone may tie
+    # one is test_a_keyword_match_alone_brings_no_cross_type_cards.
+    monkeypatch.setattr(mixed_rows.settings, "TWO_LINK_TIE", False)
 
     async def no_watched(library, content_type, user_settings):
         return set()
@@ -307,15 +310,29 @@ class FranchiseTMDB:
         return {"id": tmdb_id, "belongs_to_collection": {"id": franchise} if franchise else None}
 
 
-def seed_check(monkeypatch, row_lengths):
+def seed_check(monkeypatch, row_lengths, recent=None):
     monkeypatch.setattr(mixed_rows, "get_tmdb_service", lambda **_: FranchiseTMDB())
     monkeypatch.setattr(mixed_rows.settings, "WATCHED_TMDB_IDS", False)
 
-    async def row(service, catalog_id, *args):
-        return [{}] * row_lengths[catalog_id.rsplit(".", 1)[-1]]
+    async def shown(token):
+        return recent or {}
 
+    async def no_profile(token, content_type):
+        return None
+
+    async def row(service, catalog_id, seed_type, watched_tmdb, watched_imdb, library, limit, claimed, profile):
+        titles = range(row_lengths[catalog_id.rsplit(".", 1)[-1]])
+        return [{} for n in titles if n not in (claimed or {}).get("movie", set())]
+
+    monkeypatch.setattr(mixed_rows, "recently_shown", shown)
+    monkeypatch.setattr(mixed_rows.user_cache, "get_profile", no_profile)
     monkeypatch.setattr(mixed_rows, "mixed_recommendations", row)
-    return mixed_rows.seed_row_check(get_default_settings(), LIBRARY)
+    return mixed_rows.seed_row_check(get_default_settings(), LIBRARY, "tok")
+
+
+def test_a_seed_whose_row_would_repeat_recent_rows_gives_way(monkeypatch):
+    holds = seed_check(monkeypatch, {"tt1": 20}, recent={"movie": set(range(15))})
+    assert asyncio.run(holds(lib_item("tt1", "movie"))) is False
 
 
 def test_a_second_seed_from_the_same_franchise_is_passed_over(monkeypatch):
@@ -334,3 +351,9 @@ def test_a_franchise_whose_seed_came_up_short_is_free_again(monkeypatch):
         return [await holds(lib_item("tt1", "movie")), await holds(lib_item("tt3", "movie"))]
 
     assert asyncio.run(in_turn()) == [False, True]
+
+
+def test_a_keyword_match_alone_brings_no_cross_type_cards(patched, monkeypatch):
+    monkeypatch.setattr(mixed_rows.settings, "TWO_LINK_TIE", True)
+    out, _ = run_mixed(get_default_settings(), FakeTMDB())
+    assert out and all(m["type"] == "movie" for m in out)

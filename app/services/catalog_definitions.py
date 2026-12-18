@@ -210,7 +210,11 @@ class DynamicCatalogService:
                     self.build_catalog_entry,
                     self._parse_item_last_watched,
                     row_slots,
-                    seed_row_check(user_settings, library_items) if app_settings.SEED_ROW_CHECK and token else None,
+                    (
+                        seed_row_check(user_settings, library_items, token)
+                        if app_settings.SEED_ROW_CHECK and token
+                        else None
+                    ),
                 )
             )
         else:

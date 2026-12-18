@@ -29,6 +29,7 @@ from app.watchly_c.mixed_context import TypeState, blend
 from app.watchly_c.mixed_rows import MOVIE_TO_SERIES_GENRES, OTHER_TYPE, SERIES_TO_MOVIE_GENRES
 from app.watchly_c.relevance import BASE_FLOOR, clears_floor, language_ok, quality
 from app.watchly_c.row_slots import fill_slots
+from app.watchly_c.top_picks import with_gems
 
 # Each discover query is read in two orders, so a row draws on the well-known titles of
 # its theme and the best-rated ones alike.
@@ -169,6 +170,8 @@ async def theme_picks(
 
     best = sorted(usable, key=score, reverse=True)[: limit * CHOICE_DEPTH]
     chosen = day_order(best, f"{row_key}|{content_type}", score)
+    if settings.GEMS_EVERYWHERE:
+        chosen = with_gems(chosen, mtype)
     enriched = await RecommendationMetadata.fetch_batch(
         service.tmdb_service, chosen[: math.ceil(limit * 1.4)], content_type, user_settings=service.user_settings
     )

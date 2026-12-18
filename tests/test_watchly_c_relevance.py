@@ -199,6 +199,7 @@ def test_the_closest_neighbours_lend_their_own_recommendations(monkeypatch):
 
 
 def test_a_short_row_widens_only_by_keyword_within_the_lead_genre(monkeypatch):
+    monkeypatch.setattr(relevance.settings, "TWO_LINK_TIE", False)
     tmdb = FakeTMDB([title(11)], discover=[title(n) for n in range(200, 205)])
 
     out = serve(monkeypatch, tmdb, limit=20)

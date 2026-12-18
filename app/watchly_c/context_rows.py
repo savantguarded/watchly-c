@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from loguru import logger
 
+from app.core.config import settings
 from app.core.constants import CONTEXT_LOG_KEY, DEFAULT_CONCURRENCY_LIMIT, DISCOVER_ONLY_EXTRA
 from app.core.settings import DEFAULT_YEAR_MIN, CatalogConfig, UserSettings
 from app.models.library import LibraryCollection, StremioLibraryItem
@@ -31,6 +32,7 @@ from app.watchly_c.relevance import BASE_FLOOR, MIN_VOTES, clears_floor, quality
 from app.watchly_c.row_slots import fill_slots
 from app.watchly_c.seeds import choose_seeds, today
 from app.watchly_c.theme_titles import cluster_marker, keyword_clusters, keyword_family
+from app.watchly_c.top_picks import with_gems
 from app.watchly_c.weather import rains_today
 
 CONTEXT_CONFIG_ID = "watchly.ctx"
@@ -2106,6 +2108,8 @@ class ContextRowService:
                 break
 
         usable.sort(key=lambda i: (level_found[i["id"]] if spec.nearest_first else 0, -self._score(i, profile, mtype)))
+        if settings.GEMS_EVERYWHERE and not spec.nearest_first:
+            usable = with_gems(usable, mtype)
         enriched = await RecommendationMetadata.fetch_batch(
             self.tmdb_service, usable[: row_size(limit)], content_type, user_settings=self.user_settings
         )

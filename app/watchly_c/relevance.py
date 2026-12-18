@@ -13,6 +13,8 @@ from app.core.constants import (
     DEFAULT_MINIMUM_RATING_FOR_THEME_BASED_MOVIE,
     DEFAULT_MINIMUM_RATING_FOR_THEME_BASED_TV,
 )
+from app.models.profile import TasteProfile
+from app.services.profile.scorer import ProfileScorer
 from app.services.recommendation.filtering import (
     RecommendationFiltering,
     apply_discover_filters,
@@ -47,6 +49,8 @@ SINGLE_KEYWORD_OVERLAP = 0.34
 # Titles one other franchise may hold in a row. Eight Harry Potter films filled a
 # Pirates of the Caribbean row on the single keyword "witch".
 FRANCHISE_CAP = 2
+# How much of a title's score taste can't take away: the worst fit of a row keeps this share.
+TASTE_BASE = 0.75
 
 # Audience and format genres. A seed without one of these doesn't want it in its row:
 # an animated or documentary title isn't a match for a live-action drama.
@@ -136,22 +140,33 @@ def content_match(
     franchise = seed.collection is not None and collection_of(details) == seed.collection
     lead = bool(ordered_genres) and ordered_genres[0] in item_genres
     close = overlap >= SINGLE_KEYWORD_OVERLAP
-    tied = (
-        # Telling keywords still include everyday ones ("daughter", "sword fight", "witty"),
-        # so fewer than three tie only within the seed's kind of film. One needs its lead
-        # genre and a real share of the rest, or half its genres ("kidnapping" alone put 24
-        # and Point Break in a Pirates of the Caribbean row); two need either, which keeps
-        # Kill Bill out of it.
-        (telling >= 1 and not item_genres)
-        or (telling >= 3 and overlap > 0)
-        or (telling == 2 and (lead or close))
-        or (telling == 1 and ((lead and close) or overlap >= 0.5))
-        or shared_crew >= 1
-        or shared_cast >= 2
-        or franchise
-        # A seed with no telling keyword (series often have few) leans on TMDB's own tie.
-        or (signal >= 0.7 and overlap >= 0.5 and (loose >= 1 or not seed.telling))
-    )
+    # Telling keywords still include everyday ones ("daughter", "sword fight", "witty"),
+    # so a theme counts only within the seed's kind of film. One needs its lead genre and
+    # a real share of the rest ("kidnapping" alone put 24 and Point Break in a Pirates of
+    # the Caribbean row); two need either, which keeps Kill Bill out of it.
+    theme = (telling >= 2 and (lead or close)) or (telling == 1 and ((lead and close) or overlap >= 0.5))
+    if settings.TWO_LINK_TIE:
+        # A theme alone is one link: TMDB has to put the title near the seed as well,
+        # unless the themes run deep. Otherwise rows latched on to one shared keyword.
+        tied = (
+            franchise
+            or shared_crew >= 1
+            or shared_cast >= 2
+            or (telling >= 3 and lead and close)
+            or (signal >= 0.3 and theme)
+            # A seed with no telling keyword (series often have few) leans on TMDB's own tie.
+            or (signal >= 0.7 and overlap >= 0.5 and (loose >= 1 or not seed.telling))
+        )
+    else:
+        tied = (
+            (telling >= 1 and not item_genres)
+            or (telling >= 3 and overlap > 0)
+            or theme
+            or shared_crew >= 1
+            or shared_cast >= 2
+            or franchise
+            or (signal >= 0.7 and overlap >= 0.5 and (loose >= 1 or not seed.telling))
+        )
 
     year = RecommendationMetadata.extract_year(details)
     era = max(0.0, 1 - abs(year - seed.year) / 30) if year and seed.year else 0.5
@@ -167,15 +182,35 @@ def content_match(
     return score, tied
 
 
+def taste_fit(details: dict[str, Any], profile: TasteProfile) -> float:
+    """The profile's score for a title, from its details: the scorer reads ids where
+    details carry objects, and a series' keywords under another key."""
+    return ProfileScorer.score_item(
+        {
+            "genre_ids": [g["id"] for g in details.get("genres") or ()],
+            "keyword_ids": list(keyword_ids(details)),
+            "credits": details.get("credits") or {},
+            "production_countries": details.get("production_countries") or [],
+            "release_date": details.get("release_date") or details.get("first_air_date"),
+        },
+        profile,
+    )
+
+
 def by_match(
     candidates: list[dict[str, Any]],
     details: dict[int, dict[str, Any]],
     seed: Seed,
     mtype: str,
     genres: Iterable[int] | None = None,
+    profile: TasteProfile | None = None,
 ) -> list[dict[str, Any]]:
     """Candidates tied to the seed (all of them with the fit gate off), closest first,
-    scaled by quality so a close 7.2 still beats a loose 8.5."""
+    scaled by quality so a close 7.2 still beats a loose 8.5.
+
+    With a profile, a title whose traits lean towards what the user rated below 5 is left
+    out, and among the rest the closer fit to the user's whole taste climbs a little:
+    closeness to the seed still decides most of the order."""
     scored = []
     for item in candidates:
         if item["id"] not in details:
@@ -183,6 +218,15 @@ def by_match(
         score, tied = content_match(details[item["id"]], seed, tmdb_signal(item), genres)
         if tied or not settings.FIT_GATE:
             scored.append((score * (0.65 + 0.35 * quality(item, mtype)), item))
+    if profile is not None and scored:
+        fits = {item["id"]: taste_fit(details[item["id"]], profile) for _, item in scored}
+        scored = [(score, item) for score, item in scored if fits[item["id"]] >= 0]
+        ladder = sorted(fits[item["id"]] for _, item in scored)
+        top = max(len(ladder) - 1, 1)
+        scored = [
+            (score * (TASTE_BASE + (1 - TASTE_BASE) * ladder.index(fits[item["id"]]) / top), item)
+            for score, item in scored
+        ]
     kept, per_franchise = [], Counter()
     for _, item in sorted(scored, key=lambda pair: pair[0], reverse=True):
         franchise = collection_of(details[item["id"]])
@@ -191,7 +235,12 @@ def by_match(
             if per_franchise[franchise] > FRANCHISE_CAP:
                 continue
         kept.append(item)
-    return kept
+    if not settings.GEMS_EVERYWHERE:
+        return kept
+    # top_picks imports this module for its rating floor and details lookup.
+    from app.watchly_c.top_picks import with_gems
+
+    return with_gems(kept, mtype)
 
 
 async def details_for(tmdb_service: TMDBService, items: list[dict[str, Any]], mtype: str) -> dict[int, dict[str, Any]]:
@@ -305,6 +354,7 @@ class RankedItemService(ItemBasedService):
         watched_imdb: set[str] | None = None,
         limit: int = 20,
         seed_rating: float | None = None,
+        profile: TasteProfile | None = None,
     ) -> list[dict[str, Any]]:
         tmdb_id = await resolve_tmdb_id(item_id, self.tmdb_service)
         if not tmdb_id:
@@ -319,11 +369,11 @@ class RankedItemService(ItemBasedService):
         pool: dict[int, dict[str, Any]] = {}
         await self._collect(pool, item_id, tmdb_id, mtype, seed)
         await self._collect_neighbours(pool, mtype, self._ranked(pool, seed, mtype, floor, skip, excluded))
-        matched = await self._matched(pool, seed, mtype, floor, skip, excluded)
+        matched = await self._matched(pool, seed, mtype, floor, skip, excluded, profile)
         if len(matched) < row_size(limit):
             for params in self._widenings(seed):
                 await self._collect_discover(pool, mtype, params, pages=range(1, 3))
-            matched = await self._matched(pool, seed, mtype, floor, skip, excluded)
+            matched = await self._matched(pool, seed, mtype, floor, skip, excluded, profile)
 
         enriched = await RecommendationMetadata.fetch_batch(
             self.tmdb_service, matched[: row_size(limit)], content_type, user_settings=self.user_settings
@@ -353,9 +403,11 @@ class RankedItemService(ItemBasedService):
         floor: float,
         skip: set[int],
         excluded: list[int],
+        profile: TasteProfile | None,
     ) -> list[dict[str, Any]]:
         shortlist = self._ranked(pool, seed, mtype, floor, skip, excluded)[:SHORTLIST]
-        return by_match(shortlist, await details_for(self.tmdb_service, shortlist, mtype), seed, mtype)
+        details = await details_for(self.tmdb_service, shortlist, mtype)
+        return by_match(shortlist, details, seed, mtype, profile=profile)
 
     async def _collect(self, pool: dict[int, dict[str, Any]], item_id: str, tmdb_id: int, mtype: str, seed: Seed):
         tmdb = self.tmdb_service

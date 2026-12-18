@@ -250,6 +250,7 @@ def test_rows_without_shuffle_are_left_alone():
 
 def test_a_freshly_built_row_is_served_in_the_same_order_as_its_cache_hits(monkeypatch):
     monkeypatch.setattr(shuffle, "shuffle_period", lambda: "2026-10-22:14")
+    monkeypatch.setattr(cs_module.settings, "BYW_MEMORY", False)
     user_settings = shuffled_settings("watchly.item")
     stored = {}
 

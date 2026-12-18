@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.constants import DEFAULT_CATALOG_LIMIT, DISCOVER_ONLY_EXTRA
 from app.core.settings import CatalogConfig, UserSettings, resolve_tmdb_api_key
 from app.models.library import LibraryCollection, StremioLibraryItem
+from app.models.profile import TasteProfile
 from app.services.recommendation.filtering import (
     RecommendationFiltering,
     apply_discover_filters,
@@ -22,6 +23,8 @@ from app.services.recommendation.metadata import RecommendationMetadata
 from app.services.recommendation.utils import content_type_to_mtype, resolve_tmdb_id
 from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import TMDBService, get_tmdb_service
+from app.services.user_cache import user_cache
+from app.watchly_c.byw_memory import recently_shown
 from app.watchly_c.relevance import (
     RankedItemService,
     Seed,
@@ -76,18 +79,23 @@ def _item_config(user_settings: UserSettings) -> CatalogConfig | None:
 
 
 def seed_row_check(
-    user_settings: UserSettings, library: LibraryCollection
+    user_settings: UserSettings, library: LibraryCollection, token: str
 ) -> Callable[[StremioLibraryItem], Awaitable[bool]]:
     """Whether a seed's row would hold enough titles to be shown, built the way the
     catalog request builds it, and its film isn't from a franchise another of the day's
     seeds already stands for (Dead Man's Chest and At World's End made two near-identical
     rows). Its TMDB pages are cached, so the real build that follows on the same instance
-    is mostly free."""
+    is mostly free.
+
+    With BYW_MEMORY the check leaves out what the rows showed lately, as the build will:
+    a seed whose row would mostly repeat a recent seed's comes up short and gives way."""
     tmdb_service = get_tmdb_service(language=user_settings.language, api_key=resolve_tmdb_api_key(user_settings))
     service = (RankedItemService if settings.RELEVANCE_RANKING else ItemBasedService)(tmdb_service, user_settings)
     watched_imdb = library.all_imdb_ids()
     watched: dict[str, asyncio.Task] = {}
     franchises: set[int] = set()
+    resting: list[asyncio.Task] = []
+    profiles: dict[str, asyncio.Task] = {}
 
     async def holds(seed: StremioLibraryItem) -> bool:
         franchise = None
@@ -103,6 +111,10 @@ def seed_row_check(
         if settings.WATCHED_TMDB_IDS and seed.type not in watched:
             watched[seed.type] = asyncio.ensure_future(watched_tmdb_ids(library, seed.type, user_settings))
         watched_tmdb = await watched[seed.type] if seed.type in watched else set()
+        if settings.BYW_MEMORY and not resting:
+            resting.append(asyncio.ensure_future(recently_shown(token)))
+        if settings.BYW_TASTE and seed.type not in profiles:
+            profiles[seed.type] = asyncio.ensure_future(user_cache.get_profile(token, seed.type))
         row = await mixed_recommendations(
             service,
             f"{MIXED_ITEM_PREFIX}{seed.type}.{seed.id}",
@@ -111,6 +123,8 @@ def seed_row_check(
             watched_imdb,
             library,
             DEFAULT_CATALOG_LIMIT,
+            await resting[0] if resting else None,
+            await profiles[seed.type] if seed.type in profiles else None,
         )
         enough = len(row) >= settings.MIN_ROW_TITLES + CLAIM_MARGIN
         if not enough:
@@ -180,10 +194,12 @@ async def mixed_recommendations(
     library: LibraryCollection,
     limit: int,
     claimed: dict[str, set[int]] | None = None,
+    profile: TasteProfile | None = None,
 ) -> list[dict[str, Any]]:
     """The seed's own-type picks from the item engine, with every third card swapped
     for a title of the other type that shares the seed's keywords or genres. `claimed`
-    holds the titles other rows are already showing, per type."""
+    holds the titles other rows are already showing, per type. `profile` is the seed
+    type's, and shapes only the seed-type picks."""
     seed_type, seed_id = parse_mixed_id(catalog_id, seed_type)
     claimed = claimed or {}
     user_settings: UserSettings = item_service.user_settings
@@ -194,7 +210,7 @@ async def mixed_recommendations(
     seed = next((i for i in library.all_items() if i.id == seed_id), None)
     seed_rating = rating_of(seed) if seed else None
     # The ranked engine is the only one that takes the seed's rating.
-    extra = {"seed_rating": seed_rating} if settings.RELEVANCE_RANKING else {}
+    extra = {"seed_rating": seed_rating, "profile": profile} if settings.RELEVANCE_RANKING else {}
     same_task = item_service.get_recommendations_for_item(
         seed_id, seed_type, watched_tmdb | claimed.get(seed_type, set()), watched_imdb, limit, **extra
     )

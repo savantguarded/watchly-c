@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     MIXED_BASE_ROWS: bool = True
     DAILY_PICKS_DRAW: bool = True
     REDRAW_ON_REFRESH: bool = True
+    BYW_MEMORY: bool = True
+    TWO_LINK_TIE: bool = True
+    BYW_TASTE: bool = True
+    GEMS_EVERYWHERE: bool = True
     # Rows with Shuffle on keep one order for this many hours, then reshuffle. 0 is
     # stock Watchly: a new order on every request.
     SHUFFLE_INTERVAL_HOURS: int = 1

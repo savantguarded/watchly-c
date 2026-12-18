@@ -44,6 +44,8 @@ CLAIMS_KEY: str = "watchly:c:claims:{token}:{content_type}:{catalog_id}"
 CONTEXT_LOG_KEY: str = "watchly:c:context:{token}"
 # Watchly C: how many dashboard Refreshes a token has made, each moving its daily draws on a day.
 DRAW_SHIFT_KEY: str = "watchly:c:draw_shift:{token}"
+# Watchly C: hash of "type:tmdb id" -> draw date, for every title a "Because you" row showed.
+BYW_SHOWN_KEY: str = "watchly:c:byw_shown:{token}"
 # Watchly C: whether it rains today, shared by every account. v2: the rain threshold rose,
 # so answers kept under the old one are not reused.
 WEATHER_KEY: str = "watchly:c:rain:v2:{day}"

@@ -28,10 +28,11 @@ from app.services.token_store import token_store
 from app.services.user_cache import user_cache
 from app.services.warmup import warmup_service
 from app.watchly_c.base_rows import MIXED_BASE_IDS
+from app.watchly_c.byw_memory import merged, recently_shown, remember
 from app.watchly_c.context_rows import ContextRowService
 from app.watchly_c.dedupe import claimed_by_earlier_rows, record_claims
 from app.watchly_c.mixed_context import TypeState, blend, row_states
-from app.watchly_c.mixed_rows import MIXED_ITEM_PREFIX, mixed_recommendations
+from app.watchly_c.mixed_rows import MIXED_ITEM_PREFIX, mixed_recommendations, parse_mixed_id
 from app.watchly_c.relevance import RankedItemService
 from app.watchly_c.rotation import rotated
 from app.watchly_c.theme_rows import MIXED_THEME, WideThemeService, mixed_theme_recommendations
@@ -219,6 +220,9 @@ class CatalogService:
                 )
 
             claimed = await claimed_by_earlier_rows(ctx.token, catalog_id) if settings.CROSS_ROW_DEDUPE else {}
+            byw = settings.BYW_MEMORY and resolved_id.startswith("watchly.item.")
+            if byw:
+                claimed = merged(claimed, await recently_shown(ctx.token))
             recommendations = await self._get_recommendations(
                 catalog_id=resolved_id,
                 content_type=content_type,
@@ -243,6 +247,8 @@ class CatalogService:
             if settings.CROSS_ROW_DEDUPE:
                 shown = [] if short else [m for m in recommendations if clean_meta(m) is not None]
                 await record_claims(ctx.token, content_type, catalog_id, shown)
+            if byw and cleaned:
+                await remember(ctx.token, recommendations)
             if cleaned or short:
                 # Cached unshuffled: a cache hit shuffles what it reads, so a shuffled
                 # copy here would serve a different order on the first request than on
@@ -422,7 +428,9 @@ class CatalogService:
                 )
 
             if settings.TOP_PICKS_ROTATION and catalog_id in ("watchly.rec", "watchly.creators"):
-                return await rotated(token, catalog_id, claimed, limit, lambda out: blend(types, states, out, limit, build))
+                return await rotated(
+                    token, catalog_id, claimed, limit, lambda out: blend(types, states, out, limit, build)
+                )
             return await blend(types, states, claimed, limit, build)
 
         mixed_theme = MIXED_THEME.match(catalog_id)
@@ -440,8 +448,20 @@ class CatalogService:
             return await services["ctx"].get_mixed(catalog_id, types, states, claimed, limit)
 
         if catalog_id.startswith(MIXED_ITEM_PREFIX):
+            seed_profile = None
+            if settings.BYW_TASTE and token:
+                seed_type, _ = parse_mixed_id(catalog_id, content_type)
+                seed_profile = profile if seed_type == content_type else await user_cache.get_profile(token, seed_type)
             return await mixed_recommendations(
-                services["item"], catalog_id, content_type, watched_tmdb, watched_imdb, library_items, limit, claimed
+                services["item"],
+                catalog_id,
+                content_type,
+                watched_tmdb,
+                watched_imdb,
+                library_items,
+                limit,
+                claimed,
+                seed_profile,
             )
 
         # Titles another row is showing are left out the same way watched ones are: before

@@ -58,9 +58,7 @@ def is_famous(item: dict[str, Any], mtype: str) -> bool:
     return (item.get("vote_count") or 0) > FAMOUS_VOTES[mtype]
 
 
-def arrange(
-    scored: list[tuple[float, dict]], profile: TasteProfile, mtype: str
-) -> list[tuple[float, dict]]:
+def arrange(scored: list[tuple[float, dict]], profile: TasteProfile, mtype: str) -> list[tuple[float, dict]]:
     """Best first, except that every other place goes to the best gem left, a title
     everyone has heard of gets at most one place in four, and a foreign-language title
     waits until the row has room for one."""
@@ -122,6 +120,30 @@ async def rank_in_full(
         if item["id"] in details
     ]
     return arrange(rank(full, profile, scorer, mtype), profile, mtype)
+
+
+# Outside Top Picks, a gem takes every third place: those rows are held to a seed or a
+# theme first, and a gem every other place would pull in the loosest of them.
+ROW_GEM_EVERY = 3
+
+
+def with_gems(items: list[dict[str, Any]], mtype: str, every: int = ROW_GEM_EVERY) -> list[dict[str, Any]]:
+    """`items` in their order, except that every `every`th place goes to the best gem left
+    and a title everyone has heard of gets at most one place in four."""
+    pool = list(items)
+    out: list[dict[str, Any]] = []
+    famous_used = 0
+    while pool:
+        place = len(out) + 1
+        pick = None
+        if place % every == 0:
+            pick = next((n for n, item in enumerate(pool) if is_gem(item, mtype)), None)
+        if pick is None and famous_used * FAMOUS_EVERY >= place:
+            pick = next((n for n, item in enumerate(pool) if not is_famous(item, mtype)), None)
+        pick = pick or 0
+        famous_used += is_famous(pool[pick], mtype)
+        out.append(pool.pop(pick))
+    return out
 
 
 def cap_foreign(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -55,3 +55,9 @@ def test_a_title_returns_after_its_month_off(row_on):
 def test_a_small_pool_never_leaves_the_row_short(row_on):
     for d in range(12):
         assert len(row_on(d, pool=range(1, 26))) == 20
+
+
+def test_a_short_row_is_topped_up_in_turn_not_by_the_same_favourite(row_on):
+    rows = [row_on(d, pool=range(1, 45)) for d in range(8)]
+    assert not any(1 in a and 1 in b for a, b in zip(rows, rows[1:]))
+    assert all(len(row) == 20 for row in rows)

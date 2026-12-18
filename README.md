@@ -56,7 +56,7 @@ This is **Watchly C**, a personal fork of [Watchly](https://github.com/Timilsina
 | Setup on Vercel | Vercel freezes a function once it has answered, so the stock setup warm-up (run behind the save response) stalls at "Saving your configuration". On Vercel the configure page's status poll runs it instead. | `INLINE_WARMUP` (on when Vercel sets `VERCEL=1`) |
 | Upstream sync check | `.github/workflows/upstream-sync.yml`, run by hand, merges new upstream commits into an `upstream-sync` branch and runs the tests there. Merge that branch into `main` to update. | Actions tab |
 
-`DAILY_UTC_OFFSET_HOURS` (default `1`, Lagos) sets the local time used for daily seeds and shuffle windows.
+`DAILY_UTC_OFFSET_HOURS` (default `-3`) sets when "a day" starts for daily seeds, draws and shuffle windows: 04:00 Lagos, just before the daily rebuild, so a late-night Refresh doesn't use up the next morning's new rows.
 
 **Two Nuvio profiles.** Set each profile up separately on the configure page (not "Set up every profile", which shares one set of keys): profile 1 with Nuvio and MDBList connected and Nuvio as the source; profile 2 with Nuvio alone.
 

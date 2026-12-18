@@ -92,7 +92,10 @@ class Settings(BaseSettings):
     SHUFFLE_INTERVAL_HOURS: int = 1
     # Hours from UTC where "a day" starts for daily seeds and shuffles. An offset rather
     # than a zone name: zone data isn't guaranteed on every host, and Lagos has no DST.
-    DAILY_UTC_OFFSET_HOURS: float = 1.0
+    # -3 starts the day at 03:00 UTC (04:00 Lagos), ahead of the 04:xx UTC cron: with the
+    # day turning at Lagos midnight, a Refresh after midnight took the new day's draw, and
+    # the cron then rebuilt the same rows.
+    DAILY_UTC_OFFSET_HOURS: float = -3.0
     # Where "is it raining today" is looked up for the Rainy Day row. Lagos.
     WEATHER_LATITUDE: float = 6.5244
     WEATHER_LONGITUDE: float = 3.3792

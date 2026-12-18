@@ -232,6 +232,7 @@ def test_the_window_follows_the_interval(monkeypatch):
             return datetime(2026, 10, 22, 13, 30, tzinfo=timezone.utc)  # 14:30 in Lagos
 
     monkeypatch.setattr(shuffle, "datetime", Clock)
+    monkeypatch.setattr(shuffle.settings, "DAILY_UTC_OFFSET_HOURS", 1.0)
     monkeypatch.setattr(shuffle.settings, "SHUFFLE_INTERVAL_HOURS", 1)
     assert shuffle.shuffle_period() == "2026-10-22:14"
     monkeypatch.setattr(shuffle.settings, "SHUFFLE_INTERVAL_HOURS", 6)

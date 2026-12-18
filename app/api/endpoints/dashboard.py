@@ -15,6 +15,9 @@ async def dashboard_data(token: str):
 
 @router.post("/{token}/dashboard/refresh")
 async def dashboard_refresh(token: str):
-    if not await dashboard_service.refresh(token):
+    rebuilt = await dashboard_service.refresh(token)
+    if rebuilt is None:
         raise HTTPException(status_code=404, detail="Token not found. Please reconfigure the addon.")
-    return {"status": "started"}
+    if not rebuilt:
+        raise HTTPException(status_code=502, detail="The rebuild didn't finish. Please try again.")
+    return {"status": "rebuilt"}

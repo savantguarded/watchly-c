@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     MIXED_BASE_ROWS: bool = True
     DAILY_PICKS_DRAW: bool = True
     REDRAW_ON_REFRESH: bool = True
+    REFRESH_REBUILDS: bool = True
     BYW_MEMORY: bool = True
     TWO_LINK_TIE: bool = True
     BYW_TASTE: bool = True

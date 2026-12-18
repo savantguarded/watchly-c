@@ -10,6 +10,7 @@ from app.services.tmdb.genre import movie_genres, series_genres
 from app.services.tmdb.service import get_tmdb_service
 from app.services.token_store import token_store
 from app.services.user_cache import user_cache
+from app.watchly_c.daily_refresh import refresh_account
 from app.watchly_c.draws import redraw
 from app.watchly_c.seeds import reroll_seeds
 
@@ -109,19 +110,24 @@ class DashboardService:
         names = await asyncio.gather(*(one(i) for i in ids))
         return [n for n in names if n]
 
-    async def refresh(self, token: str) -> bool:
-        """Drop the user's cached data so the next request rebuilds fresh, and warm
-        the catalogs in the background. Returns False if the token is unknown."""
+    async def refresh(self, token: str) -> bool | None:
+        """Drop the user's cached data and rebuild it. None if the token is unknown,
+        otherwise whether the rebuild completed."""
         token = await token_store.resolve_alias(token)
         credentials = await token_store.get_user_data(token)
         if not credentials:
-            return False
+            return None
 
         if settings.REROLL_SEEDS_ON_REFRESH:
             await reroll_seeds(token)
         if settings.REDRAW_ON_REFRESH:
             await redraw(token)
         await user_cache.invalidate_all_user_data(token)
+        if settings.REFRESH_REBUILDS:
+            # The stock background update skips an account built in the last day, which
+            # the morning cron always is, and Vercel may stop a task left running after
+            # the response. So the button rebuilt nothing until Nuvio next asked.
+            return await refresh_account(token, credentials)
         await catalog_updater.trigger_update(token, credentials)
         return True
 

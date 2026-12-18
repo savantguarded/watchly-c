@@ -570,11 +570,17 @@ function wireRefresh() {
         btn.classList.add('opacity-50', 'cursor-not-allowed');
         const label = btn.querySelector('[data-label]');
         const original = label.textContent;
-        label.textContent = 'Refreshing…';
+        label.textContent = 'Rebuilding…';
+        msg.textContent = 'Rebuilding every row. This can take a minute or two.';
+        msg.classList.remove('hidden', 'text-red-400', 'text-emerald-300');
         try {
             const res = await fetch(`/${activeDashboardToken}/dashboard/refresh`, { method: 'POST' });
-            if (!res.ok) throw new Error('Refresh failed. Please try again.');
-            msg.textContent = 'Refresh started. Your catalogs rebuild the next time you open Stremio.';
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.detail || 'Refresh failed. Please try again.');
+            }
+            await loadDashboard(activeDashboardToken);
+            msg.textContent = 'Rows rebuilt. Your app may keep its old copy for up to an hour.';
             msg.classList.remove('hidden', 'text-red-400');
             msg.classList.add('text-emerald-300');
         } catch (e) {
